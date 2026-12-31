@@ -384,12 +384,12 @@ async def ai_smoke():
     if not intelligence.KEY or not dsn: return
     try:
         q("CREATE TABLE IF NOT EXISTS integration_checks(name TEXT PRIMARY KEY, result TEXT)")
-        if not q("INSERT INTO integration_checks VALUES('groq_v2','started') ON CONFLICT(name) DO NOTHING").rowcount: return
+        if not q("INSERT INTO integration_checks VALUES('groq_oss_v2','started') ON CONFLICT(name) DO NOTHING").rowcount: return
         sample=await intelligence.generate(client,'Create a bot returning exactly SALOM when it receives /start and echoing all other messages. No buttons needed.')
         msg,_=runtime.execute(sample,'/start',{})
         echo,_=runtime.execute(sample,'BotMakon',{})
         result='passed' if msg.strip()=='SALOM' and echo.strip()=='BotMakon' else 'unexpected output'
-        q("UPDATE integration_checks SET result=? WHERE name='groq_v2'",(result,))
+        q("UPDATE integration_checks SET result=? WHERE name='groq_oss_v2'",(result,))
         print("AI generation and isolated execution:",result,flush=True)
     except Exception as exc:
         print("AI startup check failed:",type(exc).__name__,flush=True)

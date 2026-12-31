@@ -182,3 +182,16 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(v.json()['admins'],[12])
                 a.sessions['ok']=(12,time.time()+40)
                 self.assertEqual((await c.post('/api',json={'op':'configure','id':b,'admins':[],'channels':[]})).status_code,400)
+    async def test_cloud_fallback(self):
+        import httpx
+        src='def reply(text,state):\n    return text.upper()'
+        headers=[]
+        def serve(request):
+            headers.append(request.url.path)
+            if len(headers)==1:return httpx.Response(404,json={})
+            return httpx.Response(200,json={'choices':[{'message':{'content':src}}]})
+        with patch.object(a.intelligence,'KEY','local-test'):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as c:
+                result=await a.intelligence.generate(c,'A text echo bot')
+                self.assertEqual(a.runtime.execute(result,'salom',{})[0],'SALOM')
+                self.assertEqual(len(headers),2)

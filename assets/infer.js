@@ -32,6 +32,9 @@ self.onmessage=async({data})=>{
   let output=result[0].generated_text
   if(Array.isArray(output))output=output.at(-1).content
   let code=(output.match(/```(?:python|py)?\s*([\s\S]*?)(?:```|$)/i)?.[1]||output).trim()
+  if(!data.full&&!/^def reply\(/m.test(code)&&code.match(/^def /gm)?.length===1){
+   code=code.replace(/^def [a-zA-Z_]\w*\((text(?:,\s*state)?)\):/m,'def reply($1):')
+  }
   if(!code)throw Error()
   send('Tayyor',{code})
  }catch(e){send('AI ni ishga tushirib bo‘lmadi. Internet, bo‘sh xotira va brauzerda WebAssembly ishlashini tekshiring.',{failed:true})}
