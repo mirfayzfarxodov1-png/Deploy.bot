@@ -470,7 +470,7 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.1'}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.2'}
 
 app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
@@ -671,6 +671,44 @@ def rollback(b,u):
     if not row: fail("Oldingi versiya yo‘q.")
     publish(u,b,row[0])
 
+def studio_threads(u,d):
+    op=d['op']
+    if op=='threads':
+        rows=q("SELECT tid,rev,updated,title FROM studio_threads WHERE owner=? ORDER BY updated DESC",(u,)).fetchall()
+        return dict(uid=str(u),items=[dict(key=k,rev=r,at=t,title=vault.decrypt(bytes(s)).decode()) for k,r,t,s in rows])
+    key=d.get('key')
+    if d.get('uid')!=str(u) or not isinstance(key,str) or not re.fullmatch('[a-f0-9-]{32,36}',key):
+        raise HTTPException(403,'Hisob yoki suhbat o‘zgardi.')
+    if op=='thread':
+        row=q('SELECT rev,body FROM studio_threads WHERE owner=? AND tid=?',(u,key)).fetchone()
+        if not row: raise HTTPException(404,'Suhbat topilmadi.')
+        return dict(rev=row[0],data=json.loads(vault.decrypt(bytes(row[1]))))
+    rev,data=d.get('rev'),d.get('data')
+    if type(rev)!=int or not 0<=rev<2**53 or not isinstance(data,dict): fail('Noto‘g‘ri suhbat.')
+    chat,versions,draft=data.get('chat'),data.get('versions'),data.get('draft')
+    if (not isinstance(chat,list) or not isinstance(versions,list) or not isinstance(draft,str)
+        or any(not isinstance(m,dict) or m.get('role') not in ('user','assistant')
+               or not isinstance(m.get('content'),str) for m in chat)
+        or any(not isinstance(v,dict) or not isinstance(v.get('src'),str)
+               or not isinstance(v.get('files'),dict) for v in versions)):
+        fail('Suhbat formati xato.')
+    body=json.dumps(data,ensure_ascii=False,separators=(',',':'))
+    if len(body.encode())>4000000: fail('Suhbat hajmi 4 MB dan oshdi. ZIP oling va yangi suhbat oching.')
+    if runtime.TOKEN.search(body): fail('Token yoki kalitni olib tashlang.')
+    if not allow(('sync',u),120,60): fail('Bir daqiqadan keyin qayta saqlang.')
+    title=' '.join((chat[0]['content'] if chat else draft).split())[:90] or 'Qoralama'
+    now=int(time.time()*1000)
+    values=(now,vault.encrypt(title.encode()),vault.encrypt(body.encode()),u,key)
+    with transaction():
+        if not rev:
+            if q('SELECT count(*) FROM studio_threads WHERE owner=?',(u,)).fetchone()[0]>=500:
+                fail('500 ta suhbat chegarasiga yetdingiz.')
+            saved=q('INSERT INTO studio_threads(updated,title,body,owner,tid,rev) VALUES(?,?,?,?,?,1) ON CONFLICT(owner,tid) DO NOTHING',values)
+        else:
+            saved=q('UPDATE studio_threads SET updated=?,title=?,body=?,rev=rev+1 WHERE owner=? AND tid=? AND rev=?',values+(rev,))
+        if not saved.rowcount: raise HTTPException(409,'Boshqa qurilmada o‘zgarish bor.')
+    return dict(key=key,rev=rev+1,title=title,at=now)
+
 @app.post('/api')
 async def endpoint(r:Request):
     if not master or not site or r.headers.get('origin')!=site or r.headers.get('content-type')!='application/json': raise HTTPException(403)
@@ -691,6 +729,7 @@ async def endpoint(r:Request):
         return resp
     if end<time.time(): raise HTTPException(401)
     try:
+        if op in ('threads','thread','saveThread'): return studio_threads(u,d)
         if op=='logout':
             sessions.pop(sid,None)
             resp=JSONResponse([])
@@ -741,6 +780,7 @@ async def endpoint(r:Request):
             q("UPDATE bots SET name=?,token=? WHERE id=? AND owner=?",(name,vault.encrypt(tok.encode()),b,u))
         elif op!='list': fail("Buyruq topilmadi.")
         return listing(u)
+    except HTTPException: raise
     except ValueError as e: raise HTTPException(400,str(e)[:180] if type(e) is ValueError else "Noto‘g‘ri qiymat.")
     except Exception: raise HTTPException(400,"So‘rov bajarilmadi.")
 

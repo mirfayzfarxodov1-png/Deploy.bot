@@ -171,6 +171,29 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             r=await c.post('/build',json={'src':data['src'],'state':data['state'],'text':'Test'})
             self.assertEqual(r.json()['msg'],'Test2')
             self.assertEqual((await c.get('/assets/infer.js')).status_code,200)
+    async def test_threads(self):
+        import httpx,time
+        a.sessions['ok']=(44,time.time()+30)
+        with patch.object(a,'master','fake'),patch.object(a,'site','https://test'):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test',headers={'origin':'https://test'},cookies={'__Host-bm':'ok'}) as c:
+                key='a'*32
+                data=dict(chat=[dict(role='user',content='Kino qidiruv')],versions=[dict(src='pass',files={'reply.py':'pass'})],draft='admin')
+                async def call(op,uid='44',**args):
+                    return await c.post('/api',json=dict(op=op,key=key,uid=uid,**args))
+                self.assertEqual((await call('saveThread',rev=0,data=data)).json()['rev'],1)
+                self.assertEqual((await call('saveThread',rev=0,data=data)).status_code,409)
+                self.assertEqual((await call('thread')).json()['data'],data)
+                self.assertEqual((await call('threads')).json()['items'][0]['title'],'Kino qidiruv')
+                self.assertEqual((await call('saveThread',rev=1,data=data)).json()['rev'],2)
+                self.assertEqual((await call('saveThread',rev=1,data=data)).status_code,409)
+                data['draft']='123456:'+('x'*35)
+                self.assertEqual((await call('saveThread',rev=2,data=data)).status_code,400)
+                a.sessions['ok']=(55,time.time()+30)
+                self.assertEqual((await call('threads')).json()['items'],[])
+                self.assertEqual((await call('thread')).status_code,403)
+                self.assertEqual((await call('thread','55')).status_code,404)
+                a.sessions.clear()
+                self.assertEqual((await call('threads')).status_code,401)
     async def test_settings(self):
         import httpx,time
         b=712345

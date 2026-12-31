@@ -61,3 +61,8 @@ def init():
     q("""CREATE TABLE IF NOT EXISTS conversations(
          bot BIGINT REFERENCES bots(id), person BIGINT, value TEXT NOT NULL,
          PRIMARY KEY(bot,person))""")
+    q("""CREATE TABLE IF NOT EXISTS studio_threads(
+        owner BIGINT NOT NULL, tid TEXT NOT NULL, rev BIGINT NOT NULL,
+        updated BIGINT NOT NULL, title BYTEA NOT NULL, body BYTEA NOT NULL,
+        PRIMARY KEY(owner,tid))""")
+    q("CREATE INDEX IF NOT EXISTS studio_recent ON studio_threads(owner,updated DESC)")

@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BotMakon — Telegram bot ustaxonasi</title>
 <meta name="theme-color" content="#17152c"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
-<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=21">
-<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js?v=21"></script></head>
+<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=22">
+<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js?v=22"></script></head>
 <body>
 <div id="shade" hidden></div>
 <aside id="sidebar">
@@ -17,6 +17,10 @@
 <button data-page="mine"><i data-i="bot"></i>Botlarim</button>
 <button data-page="saved"><i data-i="bookmark"></i>Saqlanganlar</button>
 </nav>
+<div id="recent"><div class="recentTop">SUHBATLAR<button id="reloadChats" aria-label="Tarixni yangilash"><i data-i="restart"></i></button></div>
+<button id="newChat">＋ Yangi suhbat</button>
+<input type="search" id="filterChats" aria-label="Suhbat qidirish" placeholder="Suhbat qidirish…">
+<div id="chatList"></div></div>
 <small>VOSITALAR</small>
 <nav><button id="importBtn"><i data-i="upload"></i>Kod yuklash</button>
 <button id="guide"><i data-i="book"></i>Qo‘llanma</button></nav>
@@ -31,7 +35,7 @@
 <div class="spacer"></div><button class="icon" id="theme" aria-label="Rang rejimi" title="Rang rejimi"><i data-i="moon"></i></button><button class="border" id="auth"><i data-i="plane"></i><span>Kirish</span></button></header>
 <div class="wrap">
 <section id="lab" hidden>
-<div class="heading"><div><h1>AI bilan suhbat</h1><p>G‘oyani yozing, kodni ko‘ring va suhbatda takomillashtiring.</p></div>
+<div class="heading"><div><h1>AI bilan suhbat</h1><p><button class="link" id="pastChats">☰ Suhbatlar</button> <span id="syncState" role="status">Tarix yuklanmoqda…</span> <button class="link" id="retrySave" hidden>Qayta saqlash</button></p></div>
 <div class="actions"><button id="fresh" class="border">Yangi suhbat</button><button class="primary" id="zipAI"><i data-i="download"></i>ZIP olish</button></div></div>
 <div class="labgrid"><article class="conversation">
 <div class="bar"><h2><i data-i="spark"></i>BotMakon AI</h2><select aria-label="Model" id="engine"><option value="local">Qwen · qurilma</option></select></div>
@@ -44,7 +48,7 @@
 <div id="fileTabs"></div><textarea id="sourceAI" aria-label="Loyiha kodi" spellcheck="false" readonly placeholder="AI yaratgan kod shu yerda chiqadi."></textarea>
 <div id="diffAI" class="mini"></div>
 <div class="tools"><button id="openAI" class="primary">Ustaxonada sinash</button><button id="copyAI" class="border">Nusxalash</button><button id="saveAI" class="border">Faylni olish</button></div>
-</article></div><p class="mini">Suhbat shu sahifada saqlanadi. Sahifani yangilashdan oldin ZIP oling. Kodni ishga tushirishdan oldin tekshiring.</p></section>
+</article></div><p class="mini">Muhim loyihalaringizni ZIP qilib ham saqlang. Kodni ishga tushirishdan oldin tekshiring.</p></section>
 <section id="home">
 <div class="heading"><div><h1>Bot ustaxonasi</h1><p>AI bilan kod yozing yoki tayyor Python botingizni ulang.</p></div>
 <div class="actions"><button id="download" class="border"><i data-i="download"></i>Kodni olish</button><button class="primary" id="launch"><i data-i="rocket"></i><span>Ishga tushirish</span></button></div></div>

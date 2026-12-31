@@ -212,3 +212,18 @@ aside::-webkit-scrollbar{display:none}
 .filespace button{font-size:13px;padding-inline:11px}
 @media(max-width:950px){.labgrid{grid-template-columns:minmax(0,1fr)}.labgrid article{height:610px}.talk .link{display:block}.labgrid article.conversation{height:clamp(450px,71dvh,650px)}}
 @media(max-width:410px){.labgrid h2{font-size:14px}.labgrid .bar{padding-inline:10px}.labgrid select{font-size:12px}.composer button{font-size:12px}.labgrid h2 svg{display:none}}
+#recent{margin-top:22px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.recentTop{display:flex;align-items:center;justify-content:space-between;font-size:10px;letter-spacing:1.5px;color:#b2b2ce;padding-left:12px;font-weight:700}
+#recent button,#filterChats{background:transparent;border:0;color:#dfdff0;padding:9px 11px;min-height:34px;font-size:13px;border-radius:10px;text-align:left;display:block;min-width:0;width:100%}
+#recent #reloadChats{width:auto;display:flex}
+#recent #newChat,#recent button:hover{background:#ffffff10}
+#filterChats{background:#121225;color:white}
+#filterChats::placeholder{color:#aaaac4}
+#chatList{max-height:34dvh;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#chatList span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#chatList time,#chatList p{color:#b1b2cb;display:block;font-size:11px;margin:4px 0 0}
+#chatList p{padding:8px 10px}
+#chatList button[aria-current=true]{background:#443976;color:white}
+#syncState{font-size:13px}
+#pastChats{display:none}
+@media(max-width:1050px){#pastChats{display:inline-flex;margin-right:8px}#chatList{max-height:45dvh}#chatList button{min-height:46px}}
