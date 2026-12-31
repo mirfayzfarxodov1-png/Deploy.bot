@@ -77,3 +77,50 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await c.get('/healthz')).json()['ok'])
     async def test_reject_secrets(self):
         with self.assertRaises(ValueError): a.check(a.template('111111:'+'z'*35))
+    def test_hundred_projects(self):
+        from zipfile import ZipFile
+        from io import BytesIO
+        self.assertEqual(len(a.ideas),100)
+        self.assertEqual(len(set(a.source(i) for i in a.ideas)),100)
+        for idea in a.ideas:
+            src=a.source(idea)
+            rules=a.check(src)
+            self.assertIn(idea['name'], rules['/start'])
+            with ZipFile(BytesIO(a.archive(src))) as z:
+                self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt'})
+                self.assertEqual(a.check(z.read('reply.py').decode()),rules)
+                compile(z.read('bot.py'),'bot.py','exec')
+    async def test_ideas(self):
+        async def send(t):
+            return (await a.manage({'from':{'id':19},'text':t}))[0]
+        self.assertIn('Anime',await send('/ideas'))
+        self.assertIn('/bot_100',await send('/sahifa_10'))
+        self.assertIn('/bot_11',await send('/find do‘kon'))
+        self.assertIn('/kod_100',await send('/bot_100'))
+        await send('/yarat_11')
+        self.assertIn('Do‘kon',a.pending[19][1])
+        await send('/cancel')
+    async def test_public_build(self):
+        import httpx
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test') as c:
+            self.assertEqual(len((await c.get('/studio')).json()['ideas']),100)
+            self.assertEqual((await c.post('/build',json={'src':'import os','zip':True})).status_code,400)
+            r=await c.post('/build',json={'src':a.source(a.ideas[0]),'zip':True})
+            self.assertTrue(r.content.startswith(b'PK'))
+            self.assertEqual((await c.get('/assets/app.js')).status_code,200)
+    async def test_catalog_access(self):
+        import httpx,time
+        b=444444
+        a.publish(414,b,a.source(a.ideas[0]),('@catalog','fake'))
+        a.sessions['a']=(414,time.time()+100)
+        with patch.object(a,'site','https://test'),patch.object(a,'master','fake'):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test',headers={'origin':'https://test'},cookies={'__Host-bm':'a'}) as c:
+                r=await c.post('/api',json=dict(op='put',id=b,key='Kitob',value='Bir'))
+                self.assertEqual(r.json()[0]['key'],'kitob')
+                self.assertEqual(a.answer(b,888,'Kitob'),'Bir')
+                self.assertEqual((await c.post('/api',json=dict(op='history',id=b))).json()[0]['v'],1)
+                a.sessions['a']=(413,time.time()+100)
+                for op in ['put','remove','history','catalog']:
+                    r=await c.post('/api',json=dict(op=op,id=b,key='Kitob',value='Ikki'))
+                    self.assertEqual(r.status_code,400)
+                self.assertEqual(a.answer(b,888,'Kitob'),'Bir')

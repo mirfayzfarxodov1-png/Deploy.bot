@@ -1,5 +1,10 @@
-import os,sqlite3,ast,asyncio,time,secrets,re,logging
+import os,ast,asyncio,time,secrets,re,logging
 from pathlib import Path
+from fastapi.responses import Response
+from fastapi.staticfiles import StaticFiles
+from templates import ideas, source, search
+from generator import bundle
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 import httpx,uvicorn
 from fastapi import FastAPI,Request,HTTPException
@@ -20,19 +25,20 @@ def fail(s):
     raise ValueError(s)
 def check(src):
     bad="Faqat namunadagi if text == ... va return qatorlaridan foydalaning."
-    if not isinstance(src,str) or len(src.encode())>16384 or len(src.splitlines())>200:
-        fail("Kod 16 KB va 200 qatordan oshmasin.")
-    if any(len(line.encode())>6000 for line in src.splitlines()) or re.search(r"\d{5,16}:[a-zA-Z0-9_-]{25,}",src):
+    if not isinstance(src,str) or len(src.encode())>65536 or len(src.splitlines())>410:
+        fail("Kod 64 KB va 410 qatordan oshmasin.")
+    if any(len(line.encode())>9000 for line in src.splitlines()) or re.search(r"\d{5,16}:[a-zA-Z0-9_-]{25,}",src):
         fail("Kodda token yoki juda uzun qator bor. Tokenni koddan olib tashlang.")
     try:
         tree=ast.parse(src)
         if not (len(tree.body)==1): fail(bad)
         f=tree.body[0]
-        if not (isinstance(f,ast.FunctionDef) and f.name=='reply' and not f.decorator_list and not f.returns): fail(bad)
+        if not (isinstance(f,ast.FunctionDef) and f.name=='reply' and not f.decorator_list and not f.returns and not getattr(f,'type_params',None)): fail(bad)
         if not (ast.dump(f.args)==ast.dump(ast.parse('def reply(text): pass').body[0].args)): fail(bad)
         def string(x):
             if not (isinstance(x,ast.Constant) and type(x.value)==str and 0<len(x.value.strip()) and len(x.value)<=1800): fail(bad)
             if "\x00" in x.value: fail(bad)
+            if re.search(r"\d{5,16}:[a-zA-Z0-9_-]{25,}",x.value): fail(bad)
             x.value.encode()
             return x.value
         rules={}
@@ -42,7 +48,7 @@ def check(src):
             if not (isinstance(c,ast.Compare) and isinstance(c.left,ast.Name) and c.left.id=='text'): fail(bad)
             if not (len(c.ops)==1 and isinstance(c.ops[0],ast.Eq) and isinstance(block.body[0],ast.Return)): fail(bad)
             k=string(c.comparators[0])
-            if k in rules: fail(bad)
+            if k in rules or len(k)>100 or '\n' in k or k!=k.strip(): fail(bad)
             rules[k]=string(block.body[0].value)
         if not (isinstance(f.body[-1],ast.Return) and '/start' in rules): fail(bad)
         rules[None]=string(f.body[-1].value)
@@ -87,6 +93,10 @@ def remove(b,person,key):
 def answer(b,user,t):
     owner,src=q('SELECT owner,src FROM bots JOIN versions ON id=bot WHERE id=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()
     rules=check(src)
+    if t=='/random':
+        row=q('SELECT key,value FROM entries WHERE bot=? AND person=0 ORDER BY random() LIMIT 1',(b,)).fetchone()
+        return f"{row[0]}\n{row[1]}" if row else "Hozircha bo‘sh."
+    if t=='/xabar': return "/xabar matn yozing. Xabar va Telegram ID bot egasiga yuboriladi."
     if t.startswith('/add ') and user==owner:
         key,sep,val=t[5:].partition('|')
         if not sep or not key.strip() or not val.strip() or len(key)>60: return '/add Nomi | Tavsif yoki havola'
@@ -108,7 +118,52 @@ def answer(b,user,t):
     return rules.get(t,match[0] if match else rules[None])
 sessions={}; codes={}; pending={}; status={}; username=''
 def listing(u):
-    return [dict(id=b,name=n,v=v,src=s,state=status.get(b,'Ulangan') if a else 'To‘xtagan') for b,n,v,s,a in q('SELECT id,name,v,src,active FROM bots JOIN versions ON bot=id WHERE owner=? AND v=(SELECT max(v) FROM versions WHERE bot=id)',(u,))]
+    rows=q("""SELECT id,name,v,src,active,
+        (SELECT count(*) FROM entries WHERE bot=id AND person=0),
+        (SELECT count(*) FROM delivery WHERE bot=id AND received>=?)
+        FROM bots JOIN versions ON bot=id WHERE owner=?
+        AND v=(SELECT max(v) FROM versions WHERE bot=id) ORDER BY id""",(int(time.time())-86400,u))
+    return [dict(id=b,name=n,v=v,src=s,active=bool(a),catalog=count,messages=messages,
+                 state=status.get(b,'Ulangan') if a else 'To‘xtagan') for b,n,v,s,a,count,messages in rows]
+
+def canonical(rules):
+    js=lambda v: json.dumps(v,ensure_ascii=False)
+    body=['def reply(text):']
+    for k,v in rules.items():
+        if k is not None:
+            body.extend(['    if text == '+js(k)+':','        return '+js(v)])
+    return '\n'.join(body+['    return '+js(rules[None]),''])
+
+def archive(src):
+    rules=check(src)
+    clean=canonical(rules)
+    check(clean)
+    return bundle(rules,clean)
+
+def keys(src):
+    labels=[k for k in check(src) if k and k not in ('/start','/yordam','/katalog','/random','/list') and len(k)<=64][:20]
+    return labels+['/katalog','/random','/list','/yordam']
+
+limits=OrderedDict()
+def allow(key,cap,seconds):
+    now=time.monotonic()
+    n,expiry=limits.pop(key,(0,now+seconds))
+    if expiry<=now: n,expiry=0,now+seconds
+    limits[key]=(n+1,expiry)
+    if len(limits)>5000: limits.popitem(last=False)
+    return n<cap
+
+async def send_code(u,src):
+    if not allow(('zip',u),8,60): fail('Bir daqiqadan so‘ng urinib ko‘ring.')
+    data=archive(src)
+    try:
+        r=await client.post(f'https://api.telegram.org/bot{master}/sendDocument',
+                data={'chat_id':str(u),'caption':'Python loyihasi • Ishga tushirish tartibi README.txt ichida.'},
+                files={'document':('BotMakon.zip',data,'application/zip')})
+        return r.json().get('ok',False)
+    except Exception:
+        return False
+
 async def api(tok,method,**kwargs):
     try:
         r=await client.post(f'https://api.telegram.org/bot{tok}/{method}',json=kwargs)
@@ -123,25 +178,82 @@ async def identify(tok):
     if str(me['id'])==master.split(':')[0]: fail("Bosh botni ulab bo‘lmaydi.")
     if (await api(tok,'getWebhookInfo'))['url'] not in ('',hook_url(me['id'])): fail("Avval mavjud webhookni o‘chiring.")
     return me['id'],('@'+me['username'],tok)
-menu=['Bot yaratish','Botni serverga chiqarish','Botlarim','Saytga kirish']
+menu=['✨ Bot yaratish','🚀 Serverga chiqarish','🤖 Botlarim','🌐 Saytga kirish','🔍 Shablon izlash','📖 Yordam']
+def ideas_page(page):
+    page=max(1,min(10,page))
+    rows=ideas[(page-1)*10:page*10]
+    text=[f"✦ {rows[0]['group']}   ·   {page}/10",""]
+    text+= [f"/bot_{i['id']}  {i['name']}" for i in rows]
+    text+=["", "   ".join(f"/sahifa_{j}" for j in (page-1,page+1) if 1<=j<=10)]
+    return '\n'.join(text),['🔍 Shablon izlash','🏠 Bosh menyu']
+
 async def manage(m):
     u=m['from']['id']; t=m.get('text','').strip()
     step,arg,expiry=pending.get(u,('',None,0))
     if expiry<time.time(): step=''
+    aliases={'Bot yaratish':0,'Botni serverga chiqarish':1,'Botlarim':2,'Saytga kirish':3,
+             '/ideas':0,'/deploy':1,'/bots':2,'/panel':3,'/search':4,'/help':5}
+    if t in aliases: t=menu[aliases[t]]
+    if t=='🏠 Bosh menyu' or t.startswith('/start '): t='/start'
+    if t=='/id': return f"Sizning Telegram ID raqamingiz — {u}",menu
+    if t.startswith('/find ') or (step=='search' and t and not t.startswith('/') and t not in menu):
+        pending.pop(u,None)
+        rows=search(t[6:] if t.startswith('/find ') else t)
+        return ('\n'.join(f"/bot_{i['id']}  {i['name']}" for i in rows[:25]) or "Topilmadi. Masalan, /find kino"),menu
+    if re.fullmatch(r'/sahifa_[0-9]{1,2}',t):
+        pending.pop(u,None)
+        return ideas_page(int(t.split('_')[1]))
+    choice=re.fullmatch(r'/(bot|yarat|kod)_([0-9]{1,3})',t)
+    if choice:
+        op,num=choice.groups()
+        if not 1<=int(num)<=len(ideas): return "1 dan 100 gacha tanlang.",menu
+        idea=ideas[int(num)-1]
+        src=source(idea)
+        pending.pop(u,None)
+        if op=='bot':
+            return (f"✦ {idea['name']}\n\n"+'\n\n'.join(f"{k}\n{v}" for k,v in idea['buttons'])+
+                    f"\n\n/yarat_{num} — botni ulash\n/kod_{num} — to‘liq Python ZIP\n{site}/?idea={num} — tahrirlash",menu)
+        if op=='kod':
+            if await send_code(u,src): return None,[]
+            return f"Faylni saytdan oling — {site}/?idea={num}",menu
+        pending[u]=('token',src,time.time()+300)
+        return f"{idea['name']} uchun yangi @BotFather tokenini 5 daqiqada yuboring. Platforma botni boshqaradi. /cancel",[]
+    task=re.fullmatch(r'/(zip|stats|back|confirmback)_([0-9]{1,16})',t)
+    if task:
+        op,b=task.groups(); b=int(b)
+        item=next((x for x in listing(u) if x['id']==b),None)
+        if not item: fail("Bot topilmadi.")
+        if op=='stats':
+            return f"{item['name']} • v{item['v']}\n24 soatda {item['messages']} ta xabar\nKatalogda {item['catalog']} ta yozuv",menu
+        if op=='zip':
+            if await send_code(u,item['src']): return None,[]
+            return f"Kodni saytdan oling — {site}",menu
+        if op=='back':
+            pending[u]=('back',(b,item['v']),time.time()+120)
+            return f"Oldingi kodga qaytasizmi? Katalog saqlanadi.\n/confirmback_{b} yoki /cancel",[]
+        if step!='back' or arg!=(b,item['v']): fail("Tasdiq eskirdi.")
+        pending.pop(u,None)
+        rollback(b,u)
+        return "Oldingi versiya tiklandi.",menu
     if t in menu+['/start','/cancel','/panel']:
         pending.pop(u,None)
-        if t=='Bot yaratish': return 'Shablonni tanlang.', ['Anime','Kino','Do‘kon','FAQ']
+        if t==menu[0]: return ideas_page(1)
+        if t==menu[4]:
+            pending[u]=('search',None,time.time()+180)
+            return "Qaysi botni istaysiz? Masalan, anime, restoran yoki ta’lim.",['🏠 Bosh menyu']
+        if t==menu[5]:
+            return ("/ideas — 100 shablon\n/find kino — izlash\n/kod_1 — to‘liq ZIP\n/deploy — reply.py yuklash\n/bots — botlar va statistika\n/panel — saytda kirish\n/id — Telegram ID\n/cancel — bekor qilish\n\nKatalog uchun o‘z botingizga /add Nomi | Tavsif yuboring. Video izohiga /add Nomi yozing. Faqat ulashish huquqiga ega materiallardan foydalaning.",menu)
         if t==menu[1]:
             pending[u]=('token',None,time.time()+300)
             return "O‘zingizga tegishli yangi bot tokenini yuboring. Platforma botni boshqaradi. /cancel",[]
         if t==menu[2]:
             items=listing(u)
-            return '\n'.join(f"{x['name']} · v{x['v']} · {x['state']}\n/update_{x['id']}  /toggle_{x['id']}" for x in items) or 'Hali bot yo‘q.',menu
+            return '\n'.join(f"{x['name']} · v{x['v']} · {x['state']}\n/update_{x['id']}  /toggle_{x['id']}\n/stats_{x['id']}  /zip_{x['id']}  /back_{x['id']}\n" for x in items) or 'Hali bot yo‘q.',menu
         if t in (menu[3],'/panel'):
             code=secrets.token_urlsafe(18)
             codes[code]=(u,time.time()+180)
             return f"{site}\nBir martalik kirish kodi (3 daqiqa)\n{code}",menu
-        return "BotMakon • Bot yarating yoki .py namunasini yuklang. Faqat o‘zingizga tegishli bot va materiallardan foydalaning. /panel — sayt.",menu
+        return "👋 BotMakonga xush kelibsiz!\n\n100 ta shablondan tanlang, botingizni ulang yoki Python loyihasini yuklab oling.\n\n/ideas — shablonlar\n/panel — saytga kirish\n/help — qo‘llanma",menu
     if t in ('Anime','Kino','Do‘kon','FAQ'):
         pending[u]=('token',template(t),time.time()+300)
         return "Yangi botingiz tokenini yuboring. Platforma uni boshqaradi. Bekor qilish /cancel",[]
@@ -167,7 +279,7 @@ async def manage(m):
         src=t
         if 'document' in m:
             d=m['document']
-            if not d.get('file_name','').endswith('.py') or d.get('file_size',99999)>16384: fail("16 KB gacha .py kerak.")
+            if not d.get('file_name','').endswith('.py') or d.get('file_size',99999)>65536: fail("64 KB gacha .py kerak.")
             f=await api(master,'getFile',file_id=d['file_id'])
             r=await client.get(f"https://api.telegram.org/file/bot{master}/{f['file_path']}")
             src=r.content.decode('utf-8-sig')
@@ -210,6 +322,10 @@ async def install():
             await bind(0,master)
             username=me['username']
             print("Telegram webhook ready",flush=True)
+            try:
+                commands=[('start','Bosh menyu'),('ideas','100 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
+                await api(master,'setMyCommands',commands=[dict(command=k,description=v) for k,v in commands])
+            except Exception: print("Menu update failed",flush=True)
             return
         except Exception:
             print("Telegram unavailable. Check BOT_TOKEN. Retrying.",flush=True)
@@ -234,7 +350,7 @@ async def headers(request,call_next):
     response=await call_next(request)
     response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
         'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
-        'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; object-src 'none'; form-action 'self'"})
+        'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; form-action 'self'"})
     return response
 
 @app.get('/healthz')
@@ -242,12 +358,32 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'0.2'}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'1.0'}
+
+app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
 @app.get('/')
 async def home():
-    page=Path('index.html').read_text(encoding='utf8')
-    return HTMLResponse(page.replace('const demo=true','const demo='+str(not username).lower()).replace('BOT_USERNAME',username))
+    return HTMLResponse(Path('index.html').read_text(encoding='utf8'))
+
+@app.get('/studio')
+async def studio():
+    return {'username':username,'ideas':ideas}
+
+@app.post('/build')
+async def build(request:Request):
+    if request.headers.get('content-type')!='application/json': raise HTTPException(415)
+    if not allow(('build',request.client.host if request.client else ''),80,60): raise HTTPException(429,"Biroz kuting.")
+    params=await payload(request,150000)
+    try:
+        src=params.get('src')
+        if params.get('zip'):
+            return Response(archive(src),media_type='application/zip',
+                            headers={'Content-Disposition':'attachment; filename="BotMakon.zip"'})
+        rules=check(src)
+        return {'src':canonical(rules),'buttons':keys(src),'pairs':list(rules.items())}
+    except (ValueError,TypeError,OverflowError) as e:
+        raise HTTPException(400,str(e)[:200] if type(e) is ValueError else 'Kod xato.')
 
 async def payload(request,limit):
     buf=bytearray()
@@ -278,6 +414,14 @@ async def child(b,tok,m):
             put(b,0,key,'Video')
             q("INSERT INTO videos VALUES(?,?,?) ON CONFLICT(bot,title) DO UPDATE SET file_id=excluded.file_id",(b,key,m['video']['file_id']))
         return 'Video katalogga qo‘shildi.'
+    if text.startswith('/xabar '):
+        if not allow(('mail',b,u),3,300): return "5 daqiqadan keyin qayta urinib ko‘ring."
+        owner=q('SELECT owner FROM bots WHERE id=?',(b,)).fetchone()[0]
+        await api(tok,'sendMessage',chat_id=owner,text=f"📩 Murojaat · ID {u}\n"+text[7:][:1500],link_preview_options={'is_disabled':True})
+        return "Bot egasiga yuborildi."
+    if text=='/random':
+        row=q("SELECT key FROM entries WHERE bot=? AND person=0 ORDER BY random() LIMIT 1",(b,)).fetchone()
+        if row: text=row[0]
     if text and not text.startswith('/'):
         video=q("SELECT file_id FROM videos WHERE bot=? AND title=?",(b,text.casefold())).fetchone()
         if video:
@@ -304,14 +448,16 @@ async def webhook(b:int,r:Request):
     if event%50==0: q('DELETE FROM delivery WHERE received<?',(int(time.time())-172800,))
     if not q("INSERT INTO delivery VALUES(?,?,?) ON CONFLICT(bot,event) DO NOTHING",(b,event,int(time.time()))).rowcount: return True
     try:
-        if b: msg,buttons=await child(b,tok,m),[]
+        if b:
+            msg=await child(b,tok,m)
+            buttons=keys(q('SELECT src FROM versions WHERE bot=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()[0])
         else: msg,buttons=await manage(m)
     except ValueError as exc:
         msg,buttons=str(exc)[:200] if type(exc) is ValueError else 'Fayl formati noto‘g‘ri.',[] if b else menu
     except Exception:
         msg,buttons='So‘rov bajarilmadi. Qayta urinib ko‘ring.',[] if b else menu
     if msg:
-        markup={'keyboard':[[x] for x in buttons],'resize_keyboard':True} if buttons else {'remove_keyboard':True}
+        markup={'keyboard':[buttons[i:i+2] for i in range(0,len(buttons),2)],'resize_keyboard':True} if buttons else {'remove_keyboard':True}
         try:
             await api(tok,'sendMessage',chat_id=u,text=msg,reply_markup=markup,link_preview_options={'is_disabled':True})
             status.pop(b,None)
@@ -343,6 +489,11 @@ def restore(b,u,data):
         for person,k,value in blob['entries']:
             added=q('INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(bot,person,key) DO NOTHING',(b,person,k,value)).rowcount
             if added and not person and k in videos: q('INSERT INTO videos VALUES(?,?,?)',(b,k,videos[k]))
+
+def rollback(b,u):
+    row=q("SELECT src FROM versions JOIN bots ON id=bot WHERE id=? AND owner=? ORDER BY v DESC LIMIT 1 OFFSET 1",(b,u)).fetchone()
+    if not row: fail("Oldingi versiya yo‘q.")
+    publish(u,b,row[0])
 
 @app.post('/api')
 async def endpoint(r:Request):
@@ -382,10 +533,20 @@ async def endpoint(r:Request):
         elif op=='toggle': toggle(b,u)
         elif op=='backup': return {'data':backup(b,u)}
         elif op=='restore': restore(b,u,d['data'])
-        elif op=='rollback':
-            row=q("SELECT src FROM versions JOIN bots ON id=bot WHERE id=? AND owner=? ORDER BY v DESC LIMIT 1 OFFSET 1",(b,u)).fetchone()
-            if not row: fail("Oldingi versiya yo‘q.")
-            publish(u,b,row[0])
+        elif op=='rollback': rollback(b,u)
+        elif op in ('history','catalog','put','remove'):
+            if not q('SELECT 1 FROM bots WHERE id=? AND owner=?',(b,u)).fetchone(): fail('Bot topilmadi.')
+            if op=='history':
+                return [dict(v=v,src=s) for v,s in q("SELECT v,src FROM versions WHERE bot=? ORDER BY v DESC",(b,))]
+            if op in ('put','remove'):
+                key=d['key'].strip().casefold()
+                if not 1<=len(key)<=60 or key.startswith('/') or '|' in key: fail('Nomi xato.')
+                if op=='remove': remove(b,0,key)
+                else:
+                    val=d['value'].strip()
+                    if not 1<=len(val)<=1800: fail('Tavsif 1–1800 belgidan iborat bo‘lsin.')
+                    answer(b,u,f'/add {key}|{val}')
+            return [dict(key=k,value=v) for k,v in q("SELECT key,value FROM entries WHERE bot=? AND person=0 ORDER BY key",(b,))]
         elif op=='reconnect':
             if not q('SELECT 1 FROM bots WHERE id=? AND owner=?',(b,u)).fetchone(): fail("Bot topilmadi.")
             bid,(name,tok)=await identify(d['token'])

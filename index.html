@@ -1,133 +1,76 @@
-<!doctype html><html lang="uz"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BotMakon • Ustaxona</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#182539;font:15px system-ui}main,nav{width:min(1120px,92%);margin:auto}header{background:white;border-bottom:1px solid #dce2ea}nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav{height:74px;font-size:21px;letter-spacing:-.7px}nav b{margin-right:auto}svg{width:37px}small,p{color:#5a6c81;font-size:14px;letter-spacing:0;line-height:1.6}h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1.6px;margin:36px 0 4px}h2{font-size:19px;margin:0 0 16px}p{margin:6px 0 22px}section{display:grid;grid-template-columns:1.45fr 1fr;gap:22px}article{background:white;border:1px solid #dce3eb;border-radius:20px;padding:24px;min-width:0;margin-bottom:20px}button,input,textarea,.file{font:inherit;border:1px solid #d9e0eb;border-radius:10px;background:white;color:inherit;padding:11px 15px;min-width:0}button,.file{cursor:pointer;font-size:14px;font-weight:600}button:hover,.file:hover,.on{color:#1856d9;background:#ecf3ff;border-color:#8fb5ff}.primary{background:#205de0;color:white;border-color:#205de0}.primary:hover{background:#1542aa;color:white}input{flex:1;width:100%}textarea{width:100%;height:244px;resize:vertical;background:#142339;color:#c3ebdd;font:14px/1.7 monospace;padding:17px;border:none;margin:12px 0}label{display:block;margin:14px 0 6px;font-weight:600}#feed{height:305px;overflow:auto;background:#e9f0f8;border-radius:14px;padding:14px;margin-bottom:12px}.bubble{background:white;width:fit-content;max-width:88%;padding:11px 14px;margin:8px 0;border-radius:14px 14px 14px 3px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.me{margin-left:auto;background:#2263df;color:white;border-radius:14px 14px 3px 14px}#notice{color:#ae4026;margin-top:8px}#mode{background:#edf3ff;color:#205dc6;padding:7px 12px;border-radius:30px;font-weight:600}#list>div{border-top:1px solid #e4e9ef;padding:14px 0}#list b{margin-right:auto}#login{max-width:480px;margin:70px auto}[hidden]{display:none!important}@media(max-width:760px){section{display:block}article{padding:16px}nav{font-size:18px}.file,button{padding:10px}#feed{height:230px}}
-
-body{background:radial-gradient(ellipse at 88% 0,#e5eeff,transparent 43%),#f5f7fb}
-article{box-shadow:0 4px 10px #26355d04,0 12px 38px #26355d04}
-textarea{tab-size:4;white-space:pre;overflow:auto;border-top:4px solid #3567dc}
-#feed{background-color:#edf3fc;background-image:radial-gradient(#cedbef 1px,transparent 1px);background-size:18px 18px}
-button,.file{transition:.16s}button:disabled{opacity:.6}
-#types button{flex:1}#types button.on{box-shadow:inset 0 0 0 1px #4274e1}
-a{color:#205bd3;text-decoration:none}a:hover{text-decoration:underline}
-#notice{color:#166650}#notice.alert,#error{color:#aa3d2f}
-.hint{display:block;margin:12px 0 0;font-size:13px}
-details{padding:12px 0 0}summary{cursor:pointer;font-weight:600;color:#235bd4}
-#list .row{overflow-wrap:anywhere}#list button{padding:8px 12px}
-#intro{max-width:740px}#intro a,#open{font-weight:600}
-footer{text-align:center;padding:3px 0 24px;font-size:13px;color:#5c6c80}
-#login h2{font-size:26px}#login{background:linear-gradient(135deg,#f1f7ff,white 60%);padding:32px}
-#login #open{display:block;background:#225fe0;color:white;padding:13px 18px;border-radius:10px;text-align:center}
-#login input{min-width:130px}#code{font:16px monospace}
-#restore{max-width:100%}input[type=file]{font-size:13px}
-@media(max-width:560px){#types{display:grid;grid-template-columns:1fr 1fr}textarea{font-size:13px}nav{gap:6px}nav small{font-size:12px}#login{padding:20px;margin:36px auto}#mode{padding:5px 8px}#list b{width:100%}input{font-size:16px}}
-</style>
-<header><nav><svg viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#205de0"/><path d="M20 9v6" stroke="white" stroke-width="3"/><rect x="7" y="13" width="26" height="18" rx="7" fill="white"/><path d="M15 20v4m10-4v4" stroke="#205de0" stroke-width="3" stroke-linecap="round"/></svg><b>BotMakon</b><small id="mode">Demo</small><button hidden id="leave">Chiqish</button></nav></header>
+<!doctype html>
+<html lang="uz"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BotMakon — Telegram bot ustaxonasi</title>
+<meta name="theme-color" content="#17152c"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
+<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css">
+<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js"></script></head>
+<body>
+<div id="shade" hidden></div>
+<aside id="sidebar">
+<a class="brand" href="/"><img src="/assets/logo.svg" width="38" height="38" alt="">BotMakon</a>
+<button class="primary wide" id="new"><i data-i="plus"></i> Yangi bot</button>
+<small>ISH MAYDONI</small>
+<nav>
+<button data-page="home" class="active"><i data-i="panels"></i>Ustaxona</button>
+<button data-page="gallery"><i data-i="grid"></i>Shablonlar <b>100</b></button>
+<button data-page="mine"><i data-i="bot"></i>Botlarim</button>
+<button data-page="saved"><i data-i="bookmark"></i>Saqlanganlar</button>
+</nav>
+<small>VOSITALAR</small>
+<nav><button id="importBtn"><i data-i="upload"></i>Kod yuklash</button>
+<button id="guide"><i data-i="book"></i>Qo‘llanma</button></nav>
+<div class="spacer"></div>
+<a class="tg" id="telegram" target="_blank" rel="noopener"><i data-i="plane"></i>Telegram bot<i data-i="external"></i></a>
+<div class="foot">BotMakon <span>v1.0</span></div>
+</aside>
 <main>
-<article id="login" hidden><h2>Botlaringizni boshqaring</h2><p>Shablondan bot yarating, kod yuklang va oldingi versiyaga qayting.</p><a id="open" href="https://t.me/BOT_USERNAME" target="_blank" rel="noopener">Telegramda @BOT_USERNAME ni ochish ↗</a><p style="margin-top:18px">Botga <b>/panel</b> yuboring. 3 daqiqa ichida bir martalik kodni kiriting.</p><div class="row"><input aria-label="Kirish kodi" id="code" autocomplete="one-time-code" placeholder="Kirish kodi"><button class="primary" id="enter">Kirish</button></div><p id="error"></p></article>
-<div id="studio" hidden><h1>Bot ustaxonasi</h1><p id="intro">Shablon tanlang, kodni tahrirlang va bot bilan yozishib ko‘ring. Demo faqat shu brauzerda ishlaydi.</p>
-<section><article><h2 id="title">Yangi bot</h2><div class="row" id="types"></div>
-<div id="secret" hidden><label>BotFather tokeni</label><input id="token" type="password" autocomplete="off" placeholder="Yangi bot tokeni"><small class="hint"><a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> orqali olingan yangi bot tokeni. Platforma bu botni boshqaradi. Tokenni kodga yozmang.</small></div>
-<div class="row" style="margin-top:16px;justify-content:space-between"><b>reply.py</b><label class="file" style="margin:0">↑ Fayl yuklash<input type="file" id="file" accept=".py" hidden></label></div>
-<details><summary>Kodsiz javob qo‘shish</summary><div class="row" style="margin:12px 0"><input id="question" placeholder="Masalan, /aloqa"><input id="reply" placeholder="Bot javobi"><button id="add">Qo‘shish</button></div></details>
-<textarea aria-label="Bot kodi" spellcheck="false" id="src"></textarea>
-<div class="row"><button class="primary" id="save">Demoda saqlash</button><button id="download">↓ Kodni olish</button><button id="reset" hidden>Yangi bot</button></div><small class="hint">16 KB gacha .py fayl. Namuna shaklida matnni solishtirish va javob qaytarish mumkin.</small><div id="notice" role="status"></div></article>
-<article><h2>Sinov suhbati</h2><div id="feed"></div><div class="row" id="quick"></div><form class="row" style="margin-top:12px"><input id="msg" placeholder="Xabar yozing…" required><button class="primary">Yuborish</button></form><small>Sinov uchun /add Nomi | Havola yoki /save matn yuboring. Sinov yozuvlari Telegramga o‘tmaydi.</small></article></section>
-<article><h2>Botlarim</h2><div id="list"></div></article><article id="data" hidden><h2>Bot ma’lumotlari</h2><p id="selected"></p><div class="row"><button id="back">Oldingi versiyaga qaytish</button><button id="export">Nusxa olish</button><label class="file" style="margin:0">Nusxani tiklash<input type="file" id="restore" accept=".bm" hidden></label></div>
-<small class="hint">Nusxada joriy kod, katalog, video ID va saqlangan yozuvlar shifrlanadi. Tiklash uchun ayni bot, egasi va server kaliti kerak. Buni baza muddati tugashidan avval bajaring.</small>
-<details><summary>Tokenni yangilash</summary><div class="row" style="margin-top:10px"><input type="password" autocomplete="off" id="nextToken" placeholder="Ayni botning yangi tokeni"><button id="rotate">Ulash</button></div></details>
-</article><article><h2>Katalogni qanday boshqaraman?</h2><p>O‘z botingizga <b>/add Nomi | Tavsif</b> yozing yoki ruxsatli videoni <b>/add Nomi</b> izohi bilan yuboring. Foydalanuvchilar nomini yozib videoni olishadi. <b>/find so‘z</b> orqali qidiring. <b>/del Nomi</b> bilan olib tashlang.</p><small>Yozuvlaringiz uchun /save matn, /list va /forget matn ishlating. Sinov suhbatida video yuborish mavjud emas.</small></article></div><footer>BotMakon · 0.2 &nbsp; · &nbsp; Created by Mirfayz Farxodov</footer></main>
-<script>
-const demo=true, $=id=>document.getElementById(id)
-let version=0,items=[],id=0,kind='Anime',memory={},key='botmakon1'
-const el=(tag,t,c='')=>{let a=document.createElement(tag);a.textContent=t;a.className=c;return a}
-function btn(t,fn){let a=el('button',t);a.onclick=fn;return a}
-async function api(op,data={}){
- let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data})})
- if(r.status===401){$('login').hidden=false;$('studio').hidden=true;throw Error('Kod yoki seans muddati tugadi.')}
- let j=await r.json();if(!r.ok)throw Error(j.detail||'Xato');if(op==='backup')return j.data;items=j
-}
-function template(k){let hint={'Anime':'Anime nomini yozing. Qismlar ro‘yxati uchun /katalog ni bosing.','Kino':'Film nomini yozing yoki /katalog dan tanlang.','Do‘kon':'Mahsulot nomini yozing. Narxlarni ko‘rish uchun /katalog ni bosing.','FAQ':'Savolingizni yozing yoki /katalog ni bosing.'}[k];return `def reply(text):
-    if text == "/start":
-        return "${k} botiga xush kelibsiz! /katalog ni bosing."
-    if text == "/yordam":
-        return "/katalog — ro‘yxat, /save matn — saqlash, /list — saqlanganlar"
-    return "${hint}"`}
-function rules(){
- let lines=$('src').value.split('\n').map(s=>s.trim()).filter(Boolean),r=new Map()
- if(lines.shift()!=='def reply(text):')throw Error('Namuna shaklini tekshiring.')
- function val(s){if(!s?.startsWith('return '))throw Error('return qatori kerak.');let v=JSON.parse(s.slice(7));if(typeof v!=='string'||!v.trim()||v.length>1800)throw Error('Javobni tekshiring.');return v}
- while(lines.length>1){let m=lines.shift().match(/^if text == (".*"):$/);if(!m||r.has(JSON.parse(m[1])))throw Error('if text == "buyruq": shaklini tekshiring.');r.set(JSON.parse(m[1]),val(lines.shift()))}
- if(!r.has('/start'))throw Error('/start kerak.');r.set(null,val(lines.shift()));return r
-}
-function talk(t){
- let f=$('feed');f.append(el('div',t,'bubble me'))
- try{let r=rules(),a=r.get(t)??memory.cat.find(x=>x[0]===t.toLowerCase())?.[1]??r.get(null)
- if(t.startsWith('/add ')){let i=t.indexOf('|');a='/add Nomi | Havola';if(i>5&&t.slice(i+1).trim()){let k=t.slice(5,i).trim().toLowerCase();memory.cat=[[k,t.slice(i+1).trim()],...memory.cat.filter(x=>x[0]!==k)];a='Katalogga qo‘shildi.'}}
- if(t.startsWith('/save ')){memory.notes.unshift(t.slice(6));a='Saqlandi.'}
- if(t.startsWith('/del ')){memory.cat=memory.cat.filter(x=>x[0]!==t.slice(5).toLowerCase());a='Katalog yangilandi.'}
- if(t.startsWith('/find '))a=memory.cat.map(x=>x[0]).filter(k=>k.includes(t.slice(6).toLowerCase())).join('\n')||'Topilmadi.'
- if(t.startsWith('/forget ')){memory.notes=memory.notes.filter(x=>x!==t.slice(8));a='Ro‘yxat yangilandi.'}
- if(t==='/list'||t==='/katalog')a=(t==='/list'?memory.notes:memory.cat.map(x=>x[0])).join('\n')||'Hozircha bo‘sh.'
- f.append(el('div',a,'bubble'));if(demo&&id)persist()
- }catch(e){f.append(el('div',e.message,'bubble'))}f.scrollTop=f.scrollHeight
-}
-function persist(){try{localStorage.setItem(key,JSON.stringify(items))}catch{$('notice').textContent='Brauzer saqlashni chekladi.'}}
-function edit(x){
- version=x?.v||0;$('data').hidden=demo||!x;$('selected').textContent=x?.name||'';$('nextToken').value=''
- id=x?.id||0;memory=x?.memory||{cat:[],notes:[]};$('src').value=x?.src||template(kind);$('title').textContent=x?x.name+' · v'+x.v:'Yangi bot'
- $('secret').hidden=demo||!!id;$('reset').hidden=!id;$('token').value='';$('notice').textContent=''
- $('save').textContent=id?'Yangilash':demo?'Demoda saqlash':'Serverga chiqarish'
- for(let a of $('types').children)a.className=a.textContent===kind?'on':''
- $('feed').replaceChildren();talk('/start')
-}
-function draw(){
- $('login').hidden=true;$('studio').hidden=false;$('leave').hidden=demo
- $('list').textContent=items.length?'':'Hozircha bot yo‘q.'
- for(let x of items){let d=el('div','','row');d.append(el('b',x.name),el('small','v'+x.v+' · '+x.state),btn('Tahrirlash',()=>{kind=x.kind||'';edit(x);scrollTo(0,0)}))
- if(!demo)d.append(btn(x.state==='To‘xtagan'?'Ishga tushirish':'To‘xtatish',async()=>{try{await api('toggle',{id:x.id});draw()}catch(e){alert(e.message)}}))
- $('list').append(d)}
-}
-for(let k of ['Anime','Kino','Do‘kon','FAQ'])$('types').append(btn(k,()=>{kind=k;if(id){$('src').value=template(k);talk('/start')}else edit()}))
-for(let k of ['/start','/katalog','/list'])$('quick').append(btn(k,()=>talk(k)))
-document.querySelector('form').onsubmit=e=>{e.preventDefault();talk($('msg').value.trim());$('msg').value=''}
-$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;if(f.size>16384)return alert('16 KB gacha fayl tanlang.');$('src').value=await f.text();talk('/start')}
-$('download').onclick=()=>{let a=el('a','');a.download='reply.py';a.href=URL.createObjectURL(new Blob([$('src').value]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-$('reset').onclick=()=>{kind='Anime';edit()}
-$('save').onclick=async()=>{
- $('notice').className='';$('save').disabled=true
- try{let src=$('src').value
- if(/\d{5,16}:[a-zA-Z0-9_-]{25,}/.test(src))throw Error('Kodga token yozmang.'); if(demo){rules();let x=items.find(a=>a.id===id);if(!x){id=Date.now();x={id,name:kind+' '+(items.length+1),v:0,state:'Demo',memory};items.push(x)}Object.assign(x,{kind,src,v:x.v+1});persist();edit(x)}
- else{let prev=new Set(items.map(a=>a.id));await api('save',{id,v:version,src,token:$('token').value.trim()});edit(items.find(a=>id?a.id===id:!prev.has(a.id)))}
- draw();$('notice').textContent='Saqlandi. Katalog va yozuvlar saqlanib qoldi.'
- }catch(e){$('notice').className='alert';$('notice').textContent=e.message}finally{$('save').disabled=false}
-}
-$('enter').onclick=async()=>{try{await api('login',{code:$('code').value.trim()});$('code').value='';draw();edit()}catch(e){$('error').textContent=e.message}}
-$('leave').onclick=async()=>{await api('logout');location.reload()}
-if(demo){try{items=JSON.parse(localStorage.getItem(key)||'[]')}catch{}draw();edit()}
-else{$('mode').textContent='Telegram';$('intro').textContent='Yangi botni ulang yoki mavjud bot kodini yangilang. Platforma ulangan botlarni boshqaradi.';$('login').hidden=false;api('list').then(()=>{draw();edit()}).catch(()=>{});}
-$('add').onclick=()=>{
- try{let r=rules(),k=$('question').value.trim(),a=$('reply').value.trim()
- if(!k||!a||a.length>1800||k.length>100||/^\/(add|del|list|katalog|save|forget|find)\b/.test(k))throw Error('Savol va javobni tekshiring. Tizim buyruqlari band.')
- if(r.has(k)&&!confirm('Shu buyruq javobi almashtirilsinmi?'))return
- r.set(k,a);let code=['def reply(text):']
- for(let [t,v] of r)if(t!==null)code.push('    if text == '+JSON.stringify(t)+':','        return '+JSON.stringify(v))
- code.push('    return '+JSON.stringify(r.get(null)));$('src').value=code.join('\n');talk(k);$('question').value='';$('reply').value=''
- }catch(e){alert(e.message)}
-}
-async function action(op,params={}){
- try{await api(op,{id,...params});edit(items.find(x=>x.id===id));draw();alert('Bajarildi.')}
- catch(e){alert(e.message)}
-}
-$('rotate').onclick=()=>action('reconnect',{token:$('nextToken').value.trim()})
-$('back').onclick=()=>{if(confirm('Oldingi kod qayta ishga tushirilsinmi?'))action('rollback')}
-$('export').onclick=async()=>{
- try{let data=await api('backup',{id});let a=el('a','');a.download='BotMakon-'+id+'-v'+version+'.bm';a.href=URL.createObjectURL(new Blob([data]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
- catch(e){alert(e.message)}
-}
-$('restore').onchange=async e=>{
- let f=e.target.files[0];e.target.value='';if(!f)return
- if(f.size>6900000)return alert('Fayl juda katta.')
- if(confirm('Nusxadagi kodni ishga tushirib, yetishmagan yozuvlarni qo‘shaymi?'))await action('restore',{data:await f.text()})
-}
-$('code').onkeydown=e=>{if(e.key==='Enter')$('enter').click()}
-</script></html>
+<header><button class="icon hamburger" id="hamburger" aria-label="Menyuni ochish"><i data-i="menu"></i></button>
+<div class="crumb"><i data-i="home"></i><i data-i="right"></i><span id="path">Ustaxona</span></div>
+<a class="brand compact" href="/"><img src="/assets/logo.svg" width="30" height="30" alt="">BotMakon</a>
+<div class="spacer"></div><button class="icon" id="theme" aria-label="Rang rejimi" title="Rang rejimi"><i data-i="moon"></i></button><button class="border" id="auth"><i data-i="plane"></i><span>Kirish</span></button></header>
+<div class="wrap">
+<section id="home">
+<div class="heading"><div><h1>Bot ustaxonasi</h1><p>Shablonni tanlang, botni sozlang va Telegram’da ishga tushiring.</p></div>
+<div class="actions"><button id="download" class="border"><i data-i="download"></i>Kodni olish</button><button class="primary" id="launch"><i data-i="rocket"></i><span>Ishga tushirish</span></button></div></div>
+<div class="sectionTitle"><h2>Shablonlar</h2><button class="link" data-page="gallery">Barchasi <span>100</span><i data-i="arrow"></i></button></div>
+<div class="tiles" id="top"></div>
+<div id="mobileTabs" class="seg"><button class="active" data-pane="edit">Sozlamalar</button><button data-pane="preview">Suhbat</button></div>
+<div class="workspace" id="workspace">
+<article id="edit">
+<div class="bar"><h2><i data-i="tune"></i>Bot sozlamalari</h2><div class="seg"><button id="visual" class="active">Vizual</button><button id="raw"><i data-i="code"></i>Kod</button></div></div>
+<div class="pad">
+<div id="form">
+<div class="label"><label for="greet">Salomlashuv xabari</label><span>/start</span></div>
+<textarea rows="3" id="greet" maxlength="1800"></textarea>
+<div class="sectionTitle"><h3>Menyu tugmalari</h3><button id="add" class="link"><i data-i="plus"></i>Qo‘shish</button></div>
+<div id="rows"></div>
+<details><summary>Qo‘shimcha javoblar<i data-i="down"></i></summary>
+<label for="help">Yordam · /yordam</label><textarea id="help" rows="3" maxlength="1800"></textarea>
+<label for="fallback">Noma’lum xabarga javob</label><textarea id="fallback" rows="2" maxlength="1800"></textarea></details>
+</div>
+<div id="codeBox" hidden><div class="sectionTitle"><b>reply.py</b><button id="copy" class="link"><i data-i="copy"></i>Nusxalash</button></div><textarea spellcheck="false" aria-label="Python kodi" id="src" rows="18"></textarea>
+<button id="check" class="border"><i data-i="check"></i>Tekshirish va qo‘llash</button><p class="mini">64 KB gacha. Faqat reply(text) ichidagi matnli if va return qoidalari. Mustaqil Python loyihasini “Kodni olish” orqali oling.</p></div>
+<div id="errors" role="alert"></div>
+<div class="bottom"><button id="draft" class="border"><i data-i="bookmark"></i>Saqlash</button><button class="subtle" id="fromText"><i data-i="spark"></i>Matndan yaratish</button></div>
+</div>
+</article>
+<article id="preview">
+<div class="bar"><h2><i data-i="chat"></i>Jonli ko‘rinish</h2><button id="restart" class="icon" title="Suhbatni yangilash" aria-label="Suhbatni yangilash"><i data-i="restart"></i></button></div>
+<div class="chatTitle"><div class="avatar" id="avatar"></div><div><b id="botName"></b><div class="online"><em></em>Sinov suhbati</div></div><i data-i="plane"></i></div>
+<div id="feed" aria-live="polite"></div>
+<div id="keyboard"></div>
+<form id="say"><input id="text" placeholder="Xabar yozing…" autocomplete="off" aria-label="Xabar" maxlength="1800" required><button class="primary icon" aria-label="Yuborish"><i data-i="send"></i></button></form>
+</article></div>
+</section>
+<section hidden id="gallery"><div class="heading"><div><h1>Shablonlar</h1><p>100 ta tayyor bot g‘oyasi. Istalganini o‘z uslubingizga moslang.</p></div><button class="border" id="smart"><i data-i="spark"></i>Matndan yaratish</button></div>
+<div class="filters"><input id="search" type="search" placeholder="Shablon qidirish…" aria-label="Shablon qidirish"><select id="group" aria-label="Toifa"><option value="">Barcha toifalar</option></select></div><div id="result" class="mini"></div><div class="tiles" id="all"></div></section>
+<section hidden id="mine"><div class="heading"><div><h1>Botlarim</h1><p>Telegram botlar, versiyalar, katalog va zaxira nusxalar.</p></div><button class="border" id="refresh"><i data-i="restart"></i>Yangilash</button></div><div id="owned"></div></section>
+<section hidden id="saved"><h1>Saqlanganlar</h1><p>Qoralamalar shu brauzerda saqlanadi. Ularni fayl sifatida ham yuklab olishingiz mumkin.</p><div id="drafts"></div></section>
+<footer>BotMakon · Mirfayz Farxodov</footer>
+</div>
+</main>
+<dialog id="modal"><div class="bar"><h2 id="dialogTitle"></h2><button class="icon" aria-label="Yopish" id="close"><i data-i="x"></i></button></div><div id="content"></div><div id="error" role="alert"></div></dialog>
+<div id="toast" hidden role="status"></div>
+<input type="file" id="file" accept=".py" hidden>
+</body></html>
