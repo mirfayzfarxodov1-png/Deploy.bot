@@ -27,7 +27,7 @@ self.onmessage=async({data})=>{
   const instruction=data.full?
    'You are a Python developer. Write a complete standalone Telegram bot in one Python file using pyTelegramBotAPI (import telebot). Use os.environ["BOT_TOKEN"] and never hardcode tokens. Include handlers and bot.infinity_polling(). No markdown, no commentary.':
    'Write Python code for a Telegram message handler. Use the language of the request for all replies. Only Python code, no markdown. No imports, no libraries, no class, no print, no API requests. Define BUTTONS as a list of short strings. Define def reply(text, state): where text is a string and state is a persistent per-user dict. Return a string on every path, including /start. Implement the requested logic using only built-in Python. Never start a server.'
-  const task=data.task
+  const task='Answer questions conversationally. For changes return complete updated code. '+JSON.stringify(data.history||[]).slice(-750)+' Current code: '+(data.src||'').slice(0,3200)+' Request: '+data.task
   const result=await gen([{role:'system',content:instruction},{role:'user',content:task}],{max_new_tokens:data.full?1400:768,do_sample:false,return_full_text:false,repetition_penalty:1.06})
   let output=result[0].generated_text
   if(Array.isArray(output))output=output.at(-1).content

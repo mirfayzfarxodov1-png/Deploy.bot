@@ -3,15 +3,15 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BotMakon — Telegram bot ustaxonasi</title>
 <meta name="theme-color" content="#17152c"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
-<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=2">
-<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js?v=2"></script></head>
+<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=21">
+<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js?v=21"></script></head>
 <body>
 <div id="shade" hidden></div>
 <aside id="sidebar">
 <a class="brand" href="/"><img src="/assets/logo.svg" width="38" height="38" alt="">BotMakon</a>
 <button class="primary wide" id="new"><i data-i="plus"></i> Yangi bot</button>
 <small>ISH MAYDONI</small>
-<nav>
+<nav><button data-page="lab"><i data-i="spark"></i>AI suhbat</button>
 <button data-page="home" class="active"><i data-i="panels"></i>Ustaxona</button>
 <button data-page="gallery"><i data-i="grid"></i>Shablonlar <b>100</b></button>
 <button data-page="mine"><i data-i="bot"></i>Botlarim</button>
@@ -22,7 +22,7 @@
 <button id="guide"><i data-i="book"></i>Qo‘llanma</button></nav>
 <div class="spacer"></div>
 <a class="tg" id="telegram" target="_blank" rel="noopener"><i data-i="plane"></i>Telegram bot<i data-i="external"></i></a>
-<div class="foot">BotMakon <span>v2.0</span></div>
+<div class="foot">BotMakon <span>v2.1</span></div>
 </aside>
 <main>
 <header><button class="icon hamburger" id="hamburger" aria-label="Menyuni ochish"><i data-i="menu"></i></button>
@@ -30,6 +30,21 @@
 <a class="brand compact" href="/"><img src="/assets/logo.svg" width="30" height="30" alt="">BotMakon</a>
 <div class="spacer"></div><button class="icon" id="theme" aria-label="Rang rejimi" title="Rang rejimi"><i data-i="moon"></i></button><button class="border" id="auth"><i data-i="plane"></i><span>Kirish</span></button></header>
 <div class="wrap">
+<section id="lab" hidden>
+<div class="heading"><div><h1>AI bilan suhbat</h1><p>G‘oyani yozing, kodni ko‘ring va suhbatda takomillashtiring.</p></div>
+<div class="actions"><button id="fresh" class="border">Yangi suhbat</button><button class="primary" id="zipAI"><i data-i="download"></i>ZIP olish</button></div></div>
+<div class="labgrid"><article class="conversation">
+<div class="bar"><h2><i data-i="spark"></i>BotMakon AI</h2><select aria-label="Model" id="engine"><option value="local">Qwen · qurilma</option></select></div>
+<div id="thread" aria-live="polite"></div>
+<div class="composer"><select id="purpose" aria-label="Loyiha turi"><option value="host">BotMakon uchun</option><option value="full">Mustaqil Python bot</option></select>
+<textarea id="ask" rows="3" maxlength="1600" placeholder="Nima yaratamiz yoki nimani o‘zgartiramiz?" aria-label="AI ga xabar"></textarea>
+<div class="line"><small id="noticeAI"></small><button class="primary" id="sendAI" aria-label="Yuborish"><i data-i="send"></i>Yuborish</button></div></div>
+</article><article class="filespace">
+<div class="bar"><h2><i data-i="code"></i>Loyiha</h2><select aria-label="Versiya" id="revision"></select></div>
+<div id="fileTabs"></div><textarea id="sourceAI" aria-label="Loyiha kodi" spellcheck="false" readonly placeholder="AI yaratgan kod shu yerda chiqadi."></textarea>
+<div id="diffAI" class="mini"></div>
+<div class="tools"><button id="openAI" class="primary">Ustaxonada sinash</button><button id="copyAI" class="border">Nusxalash</button><button id="saveAI" class="border">Faylni olish</button></div>
+</article></div><p class="mini">Suhbat shu sahifada saqlanadi. Sahifani yangilashdan oldin ZIP oling. Kodni ishga tushirishdan oldin tekshiring.</p></section>
 <section id="home">
 <div class="heading"><div><h1>Bot ustaxonasi</h1><p>AI bilan kod yozing yoki tayyor Python botingizni ulang.</p></div>
 <div class="actions"><button id="download" class="border"><i data-i="download"></i>Kodni olish</button><button class="primary" id="launch"><i data-i="rocket"></i><span>Ishga tushirish</span></button></div></div>

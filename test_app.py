@@ -195,3 +195,27 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 result=await a.intelligence.generate(c,'A text echo bot')
                 self.assertEqual(a.runtime.execute(result,'salom',{})[0],'SALOM')
                 self.assertEqual(len(headers),2)
+    async def test_old_kino(self):
+        b=123345
+        idea=dict(a.ideas[1]);idea['buttons']=idea['buttons'][:2]
+        a.publish(7,b,a.source(idea),('@old','test'))
+        async def send(t):
+            return await a.child(b,'fake',{'from':{'id':8},'text':t})
+        self.assertIn('nom',await send('/find'))
+        self.assertIn('Tavsiya',await send('/random'))
+        self.assertIn('Tavsiya',await send('😂 Komediya'))
+        a.answer(b,7,'/add Tungi safar | Film 1')
+        await send('🎞 Film topish')
+        self.assertEqual(await send('safar'),'Film 1')
+        for item in a.ideas:
+            self.assertGreaterEqual(len(a.keys(a.source(item))),12)
+    async def test_chat_context(self):
+        import httpx,json
+        def serve(request):
+            messages=json.loads(request.content)['messages']
+            assert 'eski' in str(messages) and 'reply' in str(messages)
+            return httpx.Response(200,json={'choices':[{'message':{'content':json.dumps({'answer':'Tushunarli','code':''})}}]})
+        with patch.object(a.intelligence,'KEY','test'):
+            async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as c:
+                res=await a.intelligence.chat(c,'ha',[{'role':'user','content':'eski'}],a.template('Kino'))
+                self.assertFalse(res['code'])

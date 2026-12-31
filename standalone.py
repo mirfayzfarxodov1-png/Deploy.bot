@@ -38,9 +38,10 @@ def start_db(path):
         INSERT OR IGNORE INTO progress VALUES(1,0);
     """)
 
+STEPS={}
 def keyboard():
     labels = EXTRA_BUTTONS[:] or [k for k in RULES if k not in ("/start", "/yordam") and len(k)<=64][:20]
-    labels += ["/katalog", "/random", "/list", "/yordam"]
+    labels += list(controls.ACTIONS)
     return {"keyboard":[labels[i:i+2] for i in range(0,len(labels),2)],"resize_keyboard":True}
 
 def process(msg):
@@ -75,6 +76,14 @@ def process(msg):
     if t=='/reset':
         run('DELETE FROM sessions WHERE id=?',(user,))
         return 'Suhbat tozalandi. /start'
+    mode,until=STEPS.pop(user,('',0))
+    t,prompt,wait=controls.action(t,RULES,mode if until>time.time() else '')
+    if wait:
+        STEPS[user]=(wait,time.time()+180)
+        return prompt
+    if t.startswith('/find '):
+        matches=[k for k, in run('SELECT name FROM items WHERE person=0') if t[6:].strip().casefold() in k]
+        if len(matches)==1 and not matches[0].startswith('/'): t=matches[0]
     if staff and t.startswith("/add "):
         key, sep, val = t[5:].partition("|")
         key = key.strip().casefold()
@@ -104,7 +113,10 @@ def process(msg):
     if t=="/random":
         row=run("SELECT name FROM items WHERE person=0 ORDER BY random() LIMIT 1").fetchone()
         if not row:
-            return "Katalog hozircha bo‘sh."
+            if '🎞 Film topish' in RULES:
+                import secrets
+                return secrets.choice([RULES[k] for k in RULES if RULES[k].startswith('Tavsiya —')] or [controls.empty_hint(RULES)])
+            return controls.empty_hint(RULES)
         t=row[0]
     row=run("SELECT val, video FROM items WHERE person=0 AND name=?",(t.casefold(),)).fetchone()
     if row and row[1]:

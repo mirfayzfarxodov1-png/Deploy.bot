@@ -139,3 +139,26 @@ def search(text):
         return re.sub("[‘’ʻʼ`']", "", t.lower())
     s=normalize(text)
     return [i for i in ideas if s in normalize(i['name']+' '+i['group'])]
+
+# Additional category actions. Keep the original two labels for existing keyboards.
+extras=[
+ [('🎭 Drama','Qahramonning eng qiyin qaroriga e’tibor bering. Drama uchun /find drama'),('🚀 Fantastika','Kelajak haqidagi asarlarni /find fantastika bilan izlang.')],
+ [('📦 Tanlash','Model, miqdor va rangni /save bilan qayd qiling.'),('🚚 Yetkazish','Hudud va mahsulot nomini /xabar bilan yuboring, yetkazish narxini so‘rang.')],
+ [('⏱ 5 daqiqa','Bir mavzuni tanlang. 3 daqiqa o‘qing va 2 daqiqa yoddan tushuntiring.'),('📝 Takrorlash','O‘rgangan uchta tushunchani yozing. /save bilan eng qiyinini saqlang.')],
+ [('🥗 Tarkibi','Taom nomini /xabar orqali yuborib, ingredientlarini so‘rang.'),('🛍 Olib ketish','Taom, porsiya soni va vaqtni /xabar bilan yuboring. Tasdiqni kuting.')],
+ [('📅 Vaqt tanlash','/xabar bilan sana, qulay vaqt va kerakli xizmatni yozing.'),('🧾 Smeta','Ish hajmi va materiallarni sanab, /xabar bilan narx so‘rang.')],
+ [('📍 Reja','/save bilan manzil, borish va qaytish vaqtini yozib qo‘ying.'),('🎒 Tayyorgarlik','Hujjat, chipta va zaryadlovchini tekshiring. Manzilni oflayn saqlang.')],
+ [('✨ Mashq','Bir fikrni uch xil uslubda ifodalang. Eng qisqa variantini tanlang.'),('🎯 Loyiha','Natija, auditoriya va muddatni /save bilan yozib qo‘ying.')],
+ [('🏁 Yangi raund','60 soniyada avvalgi natijani yaxshilab ko‘ring.'),('🏆 Natija','/save bilan ochkolarni saqlang. /list orqali oldingi natijalarni solishtiring.')],
+ [('📌 Ustuvorlik','Bugun tugatadigan bitta ishni tanlang. /save bilan yozing.'),('✅ Yakun','/list ni oching. Bajarilgan bandlarni /forget matn bilan olib tashlang.')],
+ [('📣 E’lon berish','Sarlavha, vaqt va tavsifni /xabar orqali admin ko‘rigiga yuboring.'),('🤝 Hamkorlik','Taklifingiz va qanday yordam berishingizni /xabar orqali ayting.')]]
+legacy={}
+for i in ideas:
+    old=i['buttons'][:]
+    additions=extras[(i['id']-1)//10]
+    if i['id']==2:
+        additions=[('😂 Komediya','Tavsiya — The General (1926). Baster Kitonning poyezddagi sarguzashtlari.'),('🚀 Fantastika','Tavsiya — A Trip to the Moon (1902). Oyga sayohat haqidagi qisqa film.'),('🗺 Sarguzasht','Tavsiya — The Gold Rush (1925). Alyaskada oltin izlash hikoyasi.'),('🕵️ Detektiv','Tavsiya — Sherlock Jr. (1924). Kinomexanik tushida detektivga aylanadi.')]
+    if i['id']==1:
+        additions=[('⚔️ Sarguzasht','/find sarguzasht orqali qidiring.'),('🌸 Romantika','/find romantika orqali qidiring.'),('🏐 Sport','/find sport orqali qidiring.'),('🪄 Fantastika','/find fantastika orqali qidiring.')]
+    i['buttons'].extend([[k,v] for k,v in additions if k not in [p[0] for p in old]])
+    legacy[tuple(k for k,v in old)]=additions

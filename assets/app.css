@@ -188,3 +188,27 @@ aside::-webkit-scrollbar{display:none}
  #aiText::placeholder{font-size:14px}
 }
 @media(max-width:380px){.aiHero{padding:12px}.aiHero img{width:105px;top:1px}.aiIntro h2{font-size:18px}.aiTools button{font-size:11px}.aiTools button:first-child svg{display:none}}
+.labgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.32fr);gap:16px}
+.labgrid article{display:flex;flex-direction:column;height:clamp(530px,72vh,850px)}
+.labgrid select{width:auto;padding:7px 9px;font-size:13px}
+.labgrid .bar{padding-inline:14px}
+#thread{overflow:auto;flex:1;background:var(--tint2);padding:15px}
+.talk{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55;padding:12px 15px;margin-bottom:13px;border-radius:14px;background:var(--card);width:fit-content;max-width:94%}
+.talk.user{background:#6b47de;color:white;margin-left:auto}
+.composer{padding:12px;border-top:1px solid var(--line)}
+.composer textarea{margin:9px 0;resize:none}
+.composer small{flex:1;font-size:11px;color:var(--muted)}
+.filespace{background:#19192c;color:#efedff;border-color:#32314a}
+.filespace .bar{border-color:#363550}
+.filespace select{background:#28283c;border-color:#4a466c}
+#fileTabs{display:flex;overflow:auto;background:#232238;min-height:46px}
+#fileTabs button{font:13px monospace;border-radius:0;color:#bbbcd6;border-bottom:2px solid transparent}
+#fileTabs button:hover,#fileTabs .chosenFile{color:white;background:#32314c;border-color:#b394ff}
+#sourceAI{white-space:pre;flex:1;color:#c7eedf;background:#19192c;border:0;resize:none;box-shadow:none;font:14px/1.72 Consolas,monospace;padding:16px}
+#diffAI{color:#bdbad8;padding:6px 14px;overflow-wrap:anywhere}
+#diffAI.bad{color:#ff9eb3}
+.filespace .tools{margin:0;padding:12px;border-top:1px solid #37364a}
+.filespace .border{background:#303048;border-color:#484762;color:white}
+.filespace button{font-size:13px;padding-inline:11px}
+@media(max-width:950px){.labgrid{grid-template-columns:minmax(0,1fr)}.labgrid article{height:610px}.talk .link{display:block}.labgrid article.conversation{height:clamp(450px,71dvh,650px)}}
+@media(max-width:410px){.labgrid h2{font-size:14px}.labgrid .bar{padding-inline:10px}.labgrid select{font-size:12px}.composer button{font-size:12px}.labgrid h2 svg{display:none}}

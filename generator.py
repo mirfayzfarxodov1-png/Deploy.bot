@@ -52,3 +52,21 @@ def bundle(rules, src, program=False, buttons=None):
         z.writestr("README.txt",guide+"\nBot egasi /kanal @kanal va /admin_add ID yordamida sozlaydi.")
         z.writestr("start.cmd",START.replace("\n","\r\n"))
     return stream.getvalue()
+
+def project_files(src,full,archive):
+    if not full:
+        with ZipFile(io.BytesIO(archive(src))) as z:
+            return {n:z.read(n).decode() for n in dict.fromkeys(['reply.py']+z.namelist())}
+    import ast
+    try: ast.parse(src)
+    except SyntaxError as e: raise ValueError(f'{e.lineno}-qatorda Python sintaksisi noto‘g‘ri.') from None
+    return {'bot.py':src,'requirements.txt':'pyTelegramBotAPI>=4.20,<5\n',
+            '.env.example':'BOT_TOKEN=\nOWNER_ID=\n',
+            'README.md':'# Telegram bot\n\nKodni ko‘rib chiqing. Python 3.12 muhitida python -m pip install -r requirements.txt ni bajaring. .env.example dagi BOT_TOKEN va OWNER_ID qiymatlarini muhit o‘zgaruvchilari sifatida o‘rnating. python bot.py bilan ishga tushiring. Tokenni kodga yozmang.\n',
+            '.gitignore':'.env\n*.db\n*.sqlite*\n__pycache__/\n'}
+
+def pack(files):
+    stream=io.BytesIO()
+    with ZipFile(stream,'w',ZIP_DEFLATED) as z:
+        for path,content in files.items(): z.writestr(path,content)
+    return stream.getvalue()

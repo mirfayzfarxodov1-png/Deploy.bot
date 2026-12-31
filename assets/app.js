@@ -27,7 +27,7 @@ bind('shade',()=>sidebar(false));bind('hamburger',()=>sidebar(true))
 document.addEventListener('keydown',e=>{if(e.key==='Escape')sidebar(false)})
 function page(name){
  sidebar(false);opened=name
- for(let k of ['home','mine','gallery','saved'])$(k).hidden=name!==k
+ for(let k of ['home','lab','mine','gallery','saved'])$(k).hidden=name!==k
  for(let b of all('nav [data-page]')){
   b.classList.toggle('active',b.dataset.page===name)
   if(b.dataset.page===name)$('path').textContent=b.childNodes[1].textContent
@@ -167,6 +167,8 @@ function bubble(t,me=false){
  let x=el('div',t,'bubble'+(me?' mine':''));x.append(el('time',new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})+(me?' ✓✓':'')))
  $('feed').append(x);while($('feed').children.length>80)$('feed').firstChild.remove();$('feed').scrollTop=$('feed').scrollHeight
 }
+const shortcuts={'🔎 Qidirish':'/find','📚 Katalog':'/katalog','🎲 Tasodifiy':'/random','⭐ Saqlash':'/save','🗂 Saqlanganlar':'/list','✉️ Murojaat':'/xabar','🗑 Qayddan o‘chirish':'/forget','❔ Yordam':'/yordam','🏠 Bosh menyu':'/start'}
+let nextAction=''
 async function talk(t){
  if(computing)return
  if(rawDirty)await applyCode()
@@ -174,6 +176,16 @@ async function talk(t){
  if(!t)return
  if(sensitive(t))throw Error('Bu yerga token kiritmang.')
  bubble(t,true)
+ t=shortcuts[t]||t
+ if(t==='🎞 Film topish')t='/find'
+ if(t==='🍿 Kechki tanlov')t='/random'
+ if(nextAction&&!t.startsWith('/')&&!steps.some(p=>p[0]===t))t=nextAction+' '+t
+ nextAction=''
+ if(['/save','/find','/forget'].includes(t)){nextAction=t;bubble(t==='/find'?'Qidiriladigan nomni yozing.':'Matn yuboring.');return}
+ if(t==='/random'&&!testItems.size){
+  const picks=steps.filter(p=>p[1].startsWith('Tavsiya —'))
+  if(picks.length){bubble(picks[Math.floor(Math.random()*picks.length)][1]);return}
+ }
  const [cmd,...rest]=t.split(' '),arg=rest.join(' ').trim(),k=arg.toLowerCase()
  let a=new Map(rules()).get(t)??testItems.get(t.toLowerCase())??$('fallback').value
  if(cmd==='/add'){
@@ -207,7 +219,7 @@ function restart(){
   return
  }
  run(()=>talk('/start'))
- $('keyboard').replaceChildren(...[...steps.map(p=>p[0]).filter(k=>k.length<=64).slice(0,20),'/katalog','/random','/list','/yordam'].map(k=>btn(k,()=>talk(k),'')))
+ $('keyboard').replaceChildren(...[...steps.map(p=>p[0]).filter(k=>k.length<=64).slice(0,20),...Object.keys(shortcuts)].map(k=>btn(k,()=>talk(k),'')))
 }
 bind('restart',restart)
 $('say').onsubmit=e=>{e.preventDefault();run(async()=>{if(rawDirty)await applyCode();await talk($('text').value.trim());$('text').value=''})}
@@ -401,12 +413,12 @@ bind('guide',()=>{
 async function init(){
  const r=await fetch('/studio')
  if(!r.ok)throw Error('Sahifani yangilang.')
- const data=await r.json();ideas=data.ideas;user=data.username;cloud=data.cloud
+ const data=await r.json();ideas=data.ideas;user=data.username;cloud=data.cloud;setupLab()
  $('telegram').href='https://t.me/'+(user||'BotMakonRasmiy_bot')
  for(let group of new Set(ideas.map(i=>i.group)))$('group').append(new Option(group,group))
  const id=Number(new URLSearchParams(location.search).get('idea'))
  select(ideas[id-1]||ideas[0],true)
- if(new URLSearchParams(location.search).has('ai'))$('aiText').focus()
+ if(new URLSearchParams(location.search).has('ai')){page('lab');$('ask').focus()}
  if(user)try{await loadBots()}catch{drawAuth()}
  else setTimeout(async()=>{try{const r=await fetch('/studio');user=(await r.json()).username}catch{}},4000)
 }
@@ -429,64 +441,113 @@ async function admin(x){
   el('p','Botni har bir kanalda administrator qiling. A’zolik har xabarda tekshiriladi. Egasi va adminlar bundan ozod. Bo‘sh qoldirsangiz, majburiy obuna o‘chadi.','mini'),save)
 }
 bind('uploadHero',()=>$('file').click())
-function readAI(){
- const task=$('aiText').value.trim()
- if(task.length<6||sensitive(task))throw Error('G‘oyani tokensiz, kamida 6 belgida yozing.')
- return task
+const chat=[],versions=[]
+let versionIndex=-1,currentPath='',waiting=false
+const projectNow=()=>versions[versionIndex]
+function setupLab(){
+ if(cloud){$('engine').append(new Option('Groq · server','cloud'));$('engine').value='cloud'}
+ hint();resetLab()
 }
-function killWorker(){if(worker)worker.terminate();worker=null}
-m.addEventListener('close',killWorker)
+function hint(){
+ $('noticeAI').textContent=$('engine').value==='cloud'?'Suhbat va kod Groq’ga yuboriladi. Token yozmang.':'Qwen birinchi safar ≈650 MB yuklaydi. Token yubormang.'
+}
+$('engine').onchange=hint
+function message(role,text,track=true){
+ const row=el('div',text,'talk '+role)
+ if(track)chat.push({role,content:text})
+ $('thread').append(row);$('thread').scrollTop=$('thread').scrollHeight
+ return row
+}
+function resetLab(){
+ chat.length=0;versions.length=0;versionIndex=-1
+ $('thread').replaceChildren();$('revision').replaceChildren();$('ask').value=''
+ message('assistant','Qanday bot kerak? Masalan, “Xarajatlarni toifalar bo‘yicha jamlaydigan bot yarat”. Keyin “Oylik hisobot ham qo‘sh” deb yozishingiz mumkin.',false)
+ drawFiles();lock(false)
+}
+bind('fresh',()=>{if(!chat.length||confirm('Suhbat va versiyalarni tozalaysizmi?'))resetLab()})
+function lock(on){
+ waiting=on
+ for(let id of ['sendAI','fresh','engine','revision','ask'])$(id).disabled=on
+ $('purpose').disabled=on||versions.length>0
+ for(let id of ['saveAI','copyAI','openAI','zipAI'])$(id).disabled=on||!projectNow()
+}
+function showPath(k){
+ currentPath=k
+ $('sourceAI').value=projectNow()?.files[k]||''
+ for(let b of $('fileTabs').children)b.classList.toggle('chosenFile',b.textContent===k)
+ $('sourceAI').scrollTop=0
+}
+function drawFiles(){
+ const v=projectNow()
+ $('fileTabs').replaceChildren(...Object.keys(v?.files||{}).map(k=>btn(k,()=>showPath(k),'')))
+ showPath(v?.path||'')
+ $('revision').hidden=!v
+ $('openAI').hidden=!!v?.full
+ $('zipAI').disabled=!v||!!v.error
+ $('diffAI').textContent=v?.error||v?.diff||'Hozircha fayl yo‘q.'
+ $('diffAI').classList.toggle('bad',!!v?.error)
+}
+$('revision').onchange=()=>{versionIndex=Number($('revision').value);drawFiles()}
+function deviceChat(task,history,src,full,progress){
+ return new Promise((resolve,reject)=>{
+  const w=new Worker('/assets/infer.js',{type:'module'})
+  w.onerror=()=>{w.terminate();reject(Error('Qwen yuklanmadi. Internet va brauzer xotirasini tekshiring.'))}
+  w.onmessage=({data})=>{
+   progress.textContent=data.status
+   if(data.failed||data.code)w.terminate()
+   if(data.failed)reject(Error(data.status))
+   else if(data.code){
+    let python=/^(def |import |from |BUTTONS\s*=)/m.test(data.code)
+    resolve({answer:python?'Qwen yangi kod yozdi. Natijani tekshiring.':data.code,code:python?data.code:''})
+   }
+  }
+  w.postMessage({task,history,src,full})
+ })
+}
+async function askAI(){
+ const task=$('ask').value.trim(),server=$('engine').value==='cloud'
+ if(waiting||!task)return
+ if(sensitive(task))throw Error('Token yoki kalit yubormang.')
+ if(server&&!signed)return login(askAI)
+ const full=$('purpose').value==='full',prior=projectNow(),history=chat.slice(-8),src=prior?.src||''
+ if(prior&&prior.history)history.splice(0,history.length,...prior.history)
+ lock(true);$('ask').value=''
+ message('user',task)
+ const response=message('assistant','AI javob tayyorlamoqda…',false)
+ try{
+  const res=server?await api('chat',{prompt:task,history,src,full}):await deviceChat(task,history,src,full,response)
+  if(sensitive(res.code||''))throw Error('Natijada kalitga o‘xshash qiymat bor. Boshqa so‘rov yozing.')
+  response.textContent=res.answer
+  const follow=[...history,{role:'user',content:task},{role:'assistant',content:res.answer}].slice(-8)
+  chat.push({role:'assistant',content:res.answer})
+  if(!res.code||res.code.trim()===src.trim()){
+   if(prior)prior.history=follow
+   if(res.code)response.textContent+='\nKod o‘zgarmadi.'
+   return
+  }
+  const path=full?'bot.py':'reply.py'
+  let files,error=''
+  try{files=await post('/project',{src:res.code,full})}
+  catch(e){error=e.message;files={[path]:res.code};response.textContent+='\nTekshiruv: '+error;follow.at(-1).content+=' Validation failed: '+error}
+  const old=src.split('\n'),next=res.code.split('\n')
+  const changes=(a,b)=>{const remaining=b.slice();return a.filter(l=>{let i=remaining.indexOf(l);if(i<0)return true;remaining.splice(i,1);return false}).length}
+  let diff=prior?'v'+(versionIndex+1)+' ga nisbatan  +'+changes(next,old)+'  −'+changes(old,next)+' qator':next.length+' qator'
+  versions.push({src:res.code,path,files,error,full,history:follow,diff:diff+' · '+Object.keys(files).length+' ta fayl'})
+  versionIndex=versions.length-1;$('revision').append(new Option('v'+versions.length,versionIndex));$('revision').value=versionIndex
+  drawFiles()
+  if(innerWidth<=950)response.append(btn('Kodni ko‘rish',()=>document.querySelector('.filespace').scrollIntoView(),'link'))
+ }catch(e){response.textContent=e.message;$('ask').value=task;chat.pop()}
+ finally{lock(false);$('zipAI').disabled=!projectNow()||!!projectNow()?.error;$('thread').scrollTop=$('thread').scrollHeight}
+}
 bind('createAI',()=>{
- if(!$('aiText').value.trim()){$('aiText').focus();toast('Avval qanday bot kerakligini yozing.');return}
- const task=readAI()
- const mode=el('select');mode.id='engine'
- mode.append(new Option('Qurilmada · Qwen Coder','local'))
- if(cloud){mode.append(new Option('Serverda · Groq','cloud'));mode.value='cloud'}
- const type=el('select');type.id='purpose'
- type.append(new Option('BotMakon uchun · Python funksiyasi','host'),new Option('Mustaqil bot · to‘liq Python fayli','full'))
- const note=el('p',null,'mini')
- const meter=el('progress');meter.hidden=true;meter.id='aiProgress'
- const status=el('div');status.id='genStatus';status.setAttribute('role','status')
- const result=field('genOutput','','AI yozgan kod',true);result.hidden=true
- const buttons=el('div')
- let busy=false
- function info(){
-  let local=mode.value==='local'
-  type.disabled=false
-  note.textContent=local?'Kalitsiz ishlaydi. Birinchi safar taxminan 650 MB model yuklanadi. Qurilma xotirasi va internet talab qilinadi. AI kodi xato qilishi mumkin.':'Tavsif Groq xizmatiga yuboriladi. Shaxsiy ma’lumot yoki token kiritmang. Server limiti amal qiladi.'
- }
- mode.onchange=info;info()
- function done(){busy=false;start.disabled=false;stop.hidden=true;meter.hidden=true;mode.disabled=false;info();killWorker()}
- async function complete(code){
-  if(!m.open)return
-  done()
-  result.hidden=false;result.value=code
-  const full=type.value==='full'
-  status.textContent=full?'Mustaqil Python fayli. Kodni tekshiring, pyTelegramBotAPI ni o‘rnating va BOT_TOKEN hamda OWNER_ID ni alohida sozlang. Bu fayl avtomatik ishga tushmaydi.':'Kod yozildi. Tahrirga o‘tishda server /start javobini sinaydi.'
-  if(!full)buttons.append(btn('Tekshirish va ochish',async()=>{
-    const data=await build(result.value)
-    if(!confirmEdit())return
-    choice=ideas[49];project=null;localDraft=null;closeModal();openData(data);dirty=true;toast('AI kodi tekshirildi. Endi suhbatni sinang.')
-  },'primary wide','check'))
-  buttons.append(btn('Python faylini olish',()=>{if(sensitive(result.value))throw Error('Kalitni olib tashlang.');file(full?'bot.py':'reply.py',result.value)},'border wide','download'))
-  result.scrollIntoView({block:'nearest'})
- }
- function failAI(msg){done();status.textContent=msg}
- const stop=btn('To‘xtatish',()=>failAI('To‘xtatildi.'),'border wide');stop.hidden=true
- const start=btn('Kod yaratish',async()=>{
-  if(busy)return
-  if(mode.value==='cloud'&&!signed){const purpose=type.value;closeModal();login(()=>{$('createAI').click();if($('purpose'))$('purpose').value=purpose});return}
-  buttons.replaceChildren();result.hidden=true;meter.hidden=false;busy=true;start.disabled=true;mode.disabled=true;type.disabled=true
-  status.textContent='AI ishga tushmoqda…'
-  try{
-   if(mode.value==='cloud'){const j=await api('generate',{prompt:task,full:type.value==='full'});if(box.contains(status))await complete(j.src);return}
-   stop.hidden=false
-   worker=new Worker('/assets/infer.js',{type:'module'})
-   worker.onmessage=({data})=>{status.textContent=data.status;if(data.failed)failAI(data.status);else if(data.code)run(()=>complete(data.code))}
-   worker.onerror=()=>failAI('Model yuklanmadi. Chrome yoki Edge brauzerini yangilang, internetni tekshiring.')
-   worker.postMessage({task,full:type.value==='full'})
-  }catch(e){failAI(e.message)}
- },'primary wide','spark')
- modal('AI bilan yaratish',el('p',task.slice(0,180)+(task.length>180?'…':'')),...formField('Model',mode),...formField('Natija',type),note,start,meter,stop,status,result,buttons)
+ const text=$('aiText').value.trim()
+ page('lab');$('ask').value=text;$('ask').focus()
+ if(text&&$('engine').value==='cloud')return askAI()
 })
+bind('sendAI',askAI)
+$('ask').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&innerWidth>740){e.preventDefault();run(askAI)}}
+bind('saveAI',()=>file(currentPath,$('sourceAI').value))
+bind('copyAI',async()=>{await navigator.clipboard.writeText($('sourceAI').value);toast('Kod nusxalandi.')})
+bind('zipAI',async()=>{let {src,full}=projectNow();file('BotMakon-v'+(versionIndex+1)+'.zip',await post('/project',{src,full,zip:true},true))})
+bind('openAI',async()=>{let data=await build(projectNow().src);if(!confirmEdit())return;choice=ideas[49];project=null;localDraft=null;openData(data);dirty=true})
 run(init)

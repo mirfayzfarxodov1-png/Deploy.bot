@@ -50,3 +50,7 @@ Bu sinov xizmati. Ommaviy foydalanishdan avval alohida moderatsiya, tarmoq bo‘
 ## Mahalliy sinov
 
 Python 3.12. Windows uchun Start.cmd. Boshqa tizimlarda pip install -r requirements.txt, so‘ng python app.py. Tokensiz http://127.0.0.1:8000 manzilida muharrir ishlaydi. Sinovlar python -m unittest -v orqali alohida xotiradagi SQLite bilan ishlaydi. Telegram testlari taqlid qilingan. Jonli webhook uchun HTTPS PUBLIC_URL, 32 belgidan uzun tasodifiy DATA_KEY, BOT_TOKEN va doimiy DATABASE_URL kerak. Bitta worker ishlating.
+
+## AI suhbat 2.1
+
+AI suhbat paneli so‘nggi 8 xabar va tanlangan versiyaning asosiy kodini modelga beradi. Suhbat sahifa yangilanganda tugaydi. Loyiha fayllari qayta yig‘iladi. Asosiy AI kodi reply.py yoki bot.py da. Mustaqil kod avtomatik bajarilmaydi. Telegramda /ai orqali yozing, /kod bilan ko‘ring, /fayllar bilan ZIP oling, /ulash dan keyingina token yuboring. Suhbat 30 daqiqa faoliyatsizlikdan keyin tugaydi. Server chat limiti foydalanuvchiga 5 daqiqada 6 so‘rov. Bir martalik integratsiya sinovi ikki xil bot va bitta tahrirni tekshiradi.

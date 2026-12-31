@@ -44,3 +44,24 @@ def panel(cfg,total,owner):
                       '/admin_add ID   /admin_del ID','','Majburiy obuna · '+(', '.join(cfg['channels']) or 'o‘chiq'),
                       '/kanal @kanal   /kanal_del @kanal','Botni avval kanalga administrator qilib qo‘shing.'])
     return '\n'.join(lines)
+
+# Telegram keyboard, also available in portable downloads.
+ACTIONS={'🔎 Qidirish':'/find','📚 Katalog':'/katalog','🎲 Tasodifiy':'/random',
+         '⭐ Saqlash':'/save','🗂 Saqlanganlar':'/list','✉️ Murojaat':'/xabar',
+         '🗑 Qayddan o‘chirish':'/forget','❔ Yordam':'/yordam','🏠 Bosh menyu':'/start'}
+PROMPTS={'/find':'Qidiriladigan nom yoki so‘zni yozing.','/save':'Saqlash uchun matn yuboring.',
+         '/forget':'O‘chirish uchun saqlangan matnni yozing.',
+         '/xabar':'Keyingi matningiz Telegram ID bilan egasiga yuboriladi. Bekor qilish uchun /cancel.'}
+def action(t,labels,mode):
+    if t in ACTIONS: t=ACTIONS[t]
+    if t in ('/cancel','/menu'): t='/start'
+    if t in labels and 'Film topish' in t:t='/find'
+    if t in labels and 'Kechki tanlov' in t:t='/random'
+    if t in PROMPTS:return t,PROMPTS[t]+'\n/cancel — qaytish',t
+    if mode in PROMPTS and t and t not in labels and not t.startswith('/'):t=mode+' '+t
+    return t,None,None
+
+def empty_hint(labels):
+    if any('Film topish' in l for l in labels):
+        return 'Hali film yuklanmagan. Kino tavsiyalari uchun janr tanlang yoki /xabar orqali film so‘rang.\nAdmin video izohiga /add Film nomi deb yozadi.'
+    return 'Katalogga hali yozuv qo‘shilmagan. Bot egasiga /xabar yuboring. Admin uchun /add Nomi | Tavsif.'

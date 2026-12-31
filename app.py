@@ -2,8 +2,8 @@ import os,ast,asyncio,time,secrets,re,logging
 from pathlib import Path
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from templates import ideas, source, search
-from generator import bundle
+from templates import ideas, source, search, legacy
+from generator import bundle,project_files,pack
 import runtime,controls,intelligence
 from functools import lru_cache
 from collections import OrderedDict
@@ -197,7 +197,7 @@ def archive(src):
 
 def keys(src):
     labels=runtime.prepare(src)[2] if is_program(src) else [k for k in check(src) if k and k not in ('/start','/yordam','/katalog','/random','/list') and len(k)<=64][:20]
-    return labels+['/katalog','/random','/list','/yordam']
+    return labels+[k for k,v in legacy.get(tuple(labels),[])]+list(controls.ACTIONS)
 
 limits=OrderedDict()
 def allow(key,cap,seconds):
@@ -253,15 +253,31 @@ async def manage(m):
         pending.pop(u,None)
         if not intelligence.KEY:
             return "🧠 Botni o‘z so‘zlaringiz bilan tasvirlang. AI brauzerda ishlaydi.\n"+site+"/?ai=1",menu
-        pending[u]=('ai',None,time.time()+300)
-        return "Bot vazifasini yozing. Tavsif Groq AI ga yuboriladi. Token yoki shaxsiy ma’lumot kiritmang. /cancel",[]
+        step,arg='ai',{'history':[],'src':''}
+        pending[u]=(step,arg,time.time()+1800)
+        if not t.startswith('/ai '):
+            return "G‘oyangizni yozing. Keyin savol berishingiz yoki kodni o‘zgartirishni so‘rashingiz mumkin. Suhbat va kod Groq ga yuboriladi. Token yubormang. /cancel",[]
+        t=t[4:].strip()
+    if step=='ai' and t in ('/ulash','/fayllar','/kod'):
+        if not arg['src']: return 'Avval bot g‘oyasini yozing.',[]
+        if t=='/kod': return arg['src'][:3900],[]
+        if t=='/fayllar':
+            if await send_code(u,arg['src']): return None,[]
+            return 'ZIP yuborilmadi. Qayta urinib ko‘ring.',[]
+        validate(arg['src'])
+        pending[u]=('token',arg['src'],time.time()+300)
+        return "Endi yangi bot tokenini yuboring. /cancel",[]
     if step=='ai' and t and not t.startswith('/') and t not in menu:
-        if not allow(('ai',u),3,300) or not allow('cloud',20,3600): fail("Bepul AI limiti tugadi.")
-        src=await intelligence.generate(client,t)
-        validate(src)
-        pending[u]=('token',src,time.time()+300)
-        await send_code(u,src)
-        return "AI kodi yaratildi. Botni ulash uchun alohida @BotFather tokenini yuboring yoki /cancel ni bosing.",[]
+        if not allow(('ai',u),6,300) or not allow('cloud',20,3600): fail("Bepul AI limiti tugadi.")
+        res=await intelligence.chat(client,t,arg['history'],arg['src'])
+        arg['history']=(arg['history']+[dict(role='user',content=t),dict(role='assistant',content=res['answer'])])[-8:]
+        pending[u]=('ai',arg,time.time()+1800)
+        if res['code']:
+            try: validate(res['code'])
+            except ValueError as e: return "Yangi kod sinovdan o‘tmadi. "+str(e)+" Avvalgi kod saqlandi.",[]
+            arg['src']=res['code']
+            await send_code(u,arg['src'])
+        return res['answer']+("\n\n/kod · /fayllar · /ulash" if arg['src'] else "")+"\nDavom etish uchun yozing. /cancel",[]
     if t=='/python':
         return "Tayyor .py yuklash — /deploy\n\nBUTTONS = ['Sanash']\ndef reply(text, state):\n    state['n'] = state.get('n', 0) + 1\n    return str(state['n'])\n\nOddiy TeleBot va aiogram matn handlerlari ham moslashtiriladi. Import va tashqi ulanish yopiq.",menu
     if t=='🏠 Bosh menyu' or t.startswith('/start '): t='/start'
@@ -384,12 +400,18 @@ async def ai_smoke():
     if not intelligence.KEY or not dsn: return
     try:
         q("CREATE TABLE IF NOT EXISTS integration_checks(name TEXT PRIMARY KEY, result TEXT)")
-        if not q("INSERT INTO integration_checks VALUES('groq_oss_v2','started') ON CONFLICT(name) DO NOTHING").rowcount: return
-        sample=await intelligence.generate(client,'Create a bot returning exactly SALOM when it receives /start and echoing all other messages. No buttons needed.')
-        msg,_=runtime.execute(sample,'/start',{})
-        echo,_=runtime.execute(sample,'BotMakon',{})
-        result='passed' if msg.strip()=='SALOM' and echo.strip()=='BotMakon' else 'unexpected output'
-        q("UPDATE integration_checks SET result=? WHERE name='groq_oss_v2'",(result,))
+        if not q("INSERT INTO integration_checks VALUES('groq_chat_v21','started') ON CONFLICT(name) DO NOTHING").rowcount: return
+        one="Build a counter bot. Each message increments state count and returns just the number, starting at 1."
+        two="Build a bot that returns the uppercase input text without other words."
+        a=await intelligence.chat(client,one,[],'')
+        b=await intelligence.chat(client,two,[],'')
+        c=await intelligence.chat(client,'Add a /clear command that resets the counter and returns 0, retain the rest.',[dict(role='user',content=one),dict(role='assistant',content=a['answer'])],a['code'])
+        n,state=runtime.execute(a['code'],'test',{})
+        upper,_=runtime.execute(b['code'],'hello',{})
+        zero,state=runtime.execute(c['code'],'/clear',state)
+        after,_=runtime.execute(c['code'],'again',state)
+        result='passed' if (n,upper,zero,after)==('1','HELLO','0','1') else 'unexpected output'
+        q("UPDATE integration_checks SET result=? WHERE name='groq_chat_v21'",(result,))
         print("AI generation and isolated execution:",result,flush=True)
     except Exception as exc:
         print("AI startup check failed:",type(exc).__name__,flush=True)
@@ -448,7 +470,7 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.0'}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.1'}
 
 app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
@@ -459,6 +481,19 @@ async def home():
 @app.get('/studio')
 async def studio():
     return {'username':username,'ideas':ideas,'cloud':bool(intelligence.KEY)}
+
+@app.post('/project')
+async def project_export(request:Request):
+    if request.headers.get('content-type')!='application/json': raise HTTPException(415)
+    if not allow(('project',request.client.host),40,60): raise HTTPException(429)
+    d=await payload(request,160000)
+    src=d.get('src')
+    if not isinstance(src,str) or not src.strip() or len(src.encode())>65536 or runtime.TOKEN.search(src): raise HTTPException(400,'Kod yoki maxfiy qiymatni tekshiring.')
+    try:
+        files=project_files(src,d.get('full') is True,archive)
+        if d.get('zip'): return Response(pack(files),media_type='application/zip')
+        return files
+    except (ValueError,RecursionError,OverflowError) as e: raise HTTPException(400,str(e)[:200])
 
 @app.post('/build')
 async def build(request:Request):
@@ -499,6 +534,7 @@ def cleanup():
         for key,val in list(pool.items()):
             if val[-1]<now: pool.pop(key,None)
 
+dialog_steps=OrderedDict()
 async def child(b,tok,m):
     u=m['from']['id']
     text=m.get('text','').strip()
@@ -529,6 +565,28 @@ async def child(b,tok,m):
             put(b,0,key,'Video')
             q("INSERT INTO videos VALUES(?,?,?) ON CONFLICT(bot,title) DO UPDATE SET file_id=excluded.file_id",(b,key,m['video']['file_id']))
         return 'Video katalogga qo‘shildi.'
+    src=q('SELECT src FROM versions WHERE bot=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()[0]
+    labels=keys(src)
+    prev,until=dialog_steps.pop((b,u),('',0))
+    text,prompt,mode=controls.action(text,labels,prev if until>time.time() else '')
+    if mode:
+        if len(dialog_steps)>4000: dialog_steps.popitem(last=False)
+        dialog_steps[b,u]=(mode,time.time()+180)
+        return prompt
+    if not is_program(src):
+        additions=dict(legacy.get(tuple(k for k in check(src) if k not in (None,'/start','/yordam')),[]))
+        if text in additions:return additions[text]
+    if text in ('/katalog','/random') and not q('SELECT 1 FROM entries WHERE bot=? AND person=0 LIMIT 1',(b,)).fetchone():
+        if text=='/random' and '🎞 Film topish' in labels:
+            return secrets.choice(legacy[('🎞 Film topish','🍿 Kechki tanlov')])[1]
+        return controls.empty_hint(labels)
+    if text.startswith('/find '):
+        key=text[6:].strip().casefold()
+        hits=[k for k, in q('SELECT key FROM entries WHERE bot=? AND person=0 ORDER BY key',(b,)) if key in k]
+        if not hits: return 'Topilmadi. /find bilan yana qidiring yoki /xabar orqali so‘rang.'
+        if len(hits)>1 and key not in hits: return 'Kerakli nomni yozing:\n'+'\n'.join(hits)[:3000]
+        text=key if key in hits else hits[0]
+        if text.startswith('/'):return 'Nom / bilan boshlanmasin.'
     if text.startswith('/xabar '):
         if not allow(('mail',b,u),3,300): return "5 daqiqadan keyin qayta urinib ko‘ring."
         owner=q('SELECT owner FROM bots WHERE id=?',(b,)).fetchone()[0]
@@ -648,6 +706,9 @@ async def endpoint(r:Request):
             else:
                 b,ident=await identify(d['token'])
                 await deploy(u,b,src,ident)
+        elif op=='chat':
+            if not allow(('ai',u),6,300) or not allow('cloud',20,3600): fail('AI limiti tugadi. Biroz kuting.')
+            return await intelligence.chat(client,d['prompt'],d.get('history',[]),d.get('src',''),d.get('full') is True)
         elif op=='generate':
             if not allow(('ai',u),3,300) or not allow('cloud',20,3600): fail('AI limiti tugadi.')
             return {'src':await intelligence.generate(client,d['prompt'],d.get('full') is True)}
