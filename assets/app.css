@@ -150,3 +150,41 @@ dialog::backdrop{background:#14142e72;backdrop-filter:blur(5px)}
 }
 @media(max-width:390px){.bar h2{font-size:14px}.bar{gap:3px;padding:10px}.seg button{padding-inline:7px}.actions svg,.bottom svg{width:15px}#auth svg{display:none}.actions button{font-size:12px}.pad{padding:13px 10px}.row .icon{width:26px}.row{padding-left:8px}.bottom button{font-size:12px}.tile strong{max-width:100%}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+aside{scrollbar-width:none}
+aside::-webkit-scrollbar{display:none}
+.aiHero{isolation:isolate;position:relative;overflow:hidden;background:radial-gradient(ellipse at 77% 115%,#bd68d4,transparent 44%),radial-gradient(circle at 80% 0,#7e6dea,transparent 51%),linear-gradient(120deg,#231946,#5534b6);padding:22px 28px 24px;color:white;border-radius:23px;margin:0 0 22px}
+.aiHero:before{content:'';position:absolute;inset:0;background:radial-gradient(#faf7ff4a .8px,transparent 1px);background-size:20px 20px;mask-image:linear-gradient(90deg,transparent 30%,#000 90%);z-index:-1}
+.aiHero img{position:absolute;z-index:-1;width:31%;right:1%;top:50%;transform:translateY(-50%);filter:drop-shadow(0 14px 18px #25156866)}
+.aiIntro{width:69%}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:2px;display:flex;align-items:center;gap:7px;color:#decfff}
+.eyebrow svg{width:16px;height:16px}
+.aiIntro h2{font-size:25px;letter-spacing:-.8px;margin:4px 0 13px}
+.compose{background:#fff;color:#1c1b30;border-radius:15px;overflow:hidden;box-shadow:0 6px 20px #1d0a572f;border:2px solid transparent}
+.compose:focus-within{border-color:#cabaff}
+.compose textarea{resize:none;background:none;height:60px;padding:9px 13px;border:0;box-shadow:none}
+.compose textarea::placeholder{color:#696983}
+.aiTools{display:flex;justify-content:space-between;align-items:center;padding:3px 8px 8px;gap:3px}
+.aiTools button{font-size:13px;min-height:37px;padding:8px 12px}
+.aiTools button:first-child{color:#524d71}
+.aiTools button:first-child:hover{background:#eeeaff}
+.aiTools svg{width:16px;height:16px}
+#programNote{background:var(--tint);padding:10px 14px;border-radius:10px;color:var(--accent);margin:8px 0}
+#genStatus{font-size:14px;color:var(--accent);padding:8px 0}
+#genOutput{white-space:pre;overflow:auto;min-height:200px;font:13px/1.55 monospace}
+#stop{margin-top:10px}
+#content select{margin-bottom:10px}
+#aiProgress{accent-color:var(--accent);width:100%}
+#content .warn{margin-top:8px;color:var(--error)}
+#drafts h2,.cardtop a{overflow-wrap:anywhere}
+@media(min-width:1440px){.aiIntro{max-width:815px}.aiHero img{right:3%}}
+@media(max-width:850px){.aiIntro{width:73%}.aiHero{padding:20px}.aiHero img{width:29%;right:0}}
+@media(max-width:680px){
+ .aiHero{border-radius:18px;padding:16px;margin-bottom:15px}
+ .aiIntro{width:100%}.aiHero img{width:121px;top:-2px;right:-11px;transform:none}
+ .aiIntro h2{font-size:20px;max-width:74%;margin:4px 0 14px;min-height:36px}
+ .eyebrow{font-size:10px}.compose textarea{height:78px;font-size:16px;padding:8px 10px;line-height:1.35}
+ .aiTools{padding:4px 5px 6px}.aiTools button{font-size:12px;gap:5px;padding:8px 6px;min-height:41px}
+ .aiTools svg{width:14px}
+ #aiText::placeholder{font-size:14px}
+}
+@media(max-width:380px){.aiHero{padding:12px}.aiHero img{width:105px;top:1px}.aiIntro h2{font-size:18px}.aiTools button{font-size:11px}.aiTools button:first-child svg{display:none}}

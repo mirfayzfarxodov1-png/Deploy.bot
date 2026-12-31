@@ -8,6 +8,8 @@ import app as a
 a.vault=a.Fernet(a.Fernet.generate_key())
 class Tests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        a.init()
+        a.pending.clear(); a.codes.clear(); a.sessions.clear(); a.limits.clear()
         mock=patch.object(a,"bind",AsyncMock()); mock.start(); self.addCleanup(mock.stop)
     async def test_telegram(self):
         async def send(t):
@@ -87,7 +89,7 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             rules=a.check(src)
             self.assertIn(idea['name'], rules['/start'])
             with ZipFile(BytesIO(a.archive(src))) as z:
-                self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt'})
+                self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt','controls.py'})
                 self.assertEqual(a.check(z.read('reply.py').decode()),rules)
                 compile(z.read('bot.py'),'bot.py','exec')
     async def test_ideas(self):
@@ -124,3 +126,59 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                     r=await c.post('/api',json=dict(op=op,id=b,key='Kitob',value='Ikki'))
                     self.assertEqual(r.status_code,400)
                 self.assertEqual(a.answer(b,888,'Kitob'),'Bir')
+    def test_stateful_python(self):
+        b=667772
+        src='BUTTONS = ["Count"]\ndef reply(text,state):\n    state["n"]=state.get("n",0)+1\n    return str(state["n"])'
+        a.publish(8,b,src,('@new','test'))
+        self.assertEqual(a.answer(b,8,'/start'),'1')
+        self.assertEqual(a.answer(b,91,'/start'),'1')
+        a.publish(8,b,src)
+        self.assertEqual(a.answer(b,8,'Count'),'2')
+        self.assertEqual(a.keys(src)[0],'Count')
+        self.assertTrue(a.archive(src).startswith(b'PK'))
+    def test_guards(self):
+        for src in ['import os\ndef reply(t):return "ok"','def reply(t):return open("data")','def reply(t):\n while True: pass','def reply(t):return 42']:
+            with self.assertRaises(ValueError): a.validate(src)
+    def test_adapters(self):
+        for code in ['@bot.message_handler(commands=["start"])\ndef welcome(m): bot.reply_to(m,"OK")','@dp.message(CommandStart())\nasync def greet(m): await m.answer("OK")']:
+            self.assertEqual(a.runtime.execute(code,'/start',{})[0],'OK')
+    async def test_subscriptions(self):
+        b=777711
+        a.publish(7,b,a.template('Kino'),('@kino','test'))
+        def m(u,t): return {'from':{'id':u},'text':t}
+        with patch.object(a,'api',AsyncMock(return_value={'status':'administrator'})):
+            await a.child(b,'token',m(7,'/kanal @kanal'))
+            await a.child(b,'token',m(7,'/admin_add 8'))
+        with patch.object(a,'api',AsyncMock(return_value={'status':'left'})):
+            self.assertIn('t.me/kanal',await a.child(b,'token',m(9,'/start')))
+            self.assertIn('qo‘shildi',await a.child(b,'token',m(8,'/add Title | abc')))
+            self.assertIn('Faqat',await a.child(b,'token',m(8,'/kanal_del @kanal')))
+            self.assertNotIn('abc',await a.child(b,'token',m(9,'Title')))
+        with patch.object(a,'api',AsyncMock(return_value={'status':'member'})):
+            self.assertIn('Kino',await a.child(b,'token',m(9,'/tekshir')))
+            self.assertEqual('abc',await a.child(b,'token',m(9,'Title')))
+        with patch.object(a,'api',AsyncMock(side_effect=ValueError('offline'))):
+            with self.assertRaises(ValueError): await a.child(b,'token',m(9,'Title'))
+        with self.assertRaises(ValueError): await a.set_controls(b,8,[],[])
+        a.publish(7,b,a.template('Test'))
+        self.assertEqual(a.config(b)['channels'],['@kanal'])
+    async def test_program_preview(self):
+        import httpx
+        code='def reply(text,state):\n state["i"]=state.get("i",0)+1\n return text+str(state["i"])'
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test') as c:
+            data=(await c.post('/build',json={'src':code})).json()
+            self.assertEqual(data['msg'],'/start1')
+            r=await c.post('/build',json={'src':data['src'],'state':data['state'],'text':'Test'})
+            self.assertEqual(r.json()['msg'],'Test2')
+            self.assertEqual((await c.get('/assets/infer.js')).status_code,200)
+    async def test_settings(self):
+        import httpx,time
+        b=712345
+        a.publish(44,b,a.template('Kino'),('@cinema','demo'))
+        a.sessions['ok']=(44,time.time()+30)
+        with patch.object(a,'master','fake'),patch.object(a,'site','https://test'),patch.object(a,'api',AsyncMock(return_value={'status':'administrator'})):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test',headers={'origin':'https://test'},cookies={'__Host-bm':'ok'}) as c:
+                v=await c.post('/api',json={'op':'configure','id':b,'admins':[12],'channels':['@movies']})
+                self.assertEqual(v.json()['admins'],[12])
+                a.sessions['ok']=(12,time.time()+40)
+                self.assertEqual((await c.post('/api',json={'op':'configure','id':b,'admins':[],'channels':[]})).status_code,400)

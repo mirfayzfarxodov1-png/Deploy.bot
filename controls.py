@@ -1,0 +1,46 @@
+"""Shared access rules for webhooks and exported polling bots."""
+import re
+
+def settings(admins, channels):
+    if not isinstance(admins,list) or not isinstance(channels,list) or len(admins)>8 or len(channels)>4:
+        raise ValueError("8 ta admin va 4 ta kanalga ruxsat bor.")
+    ids=[]
+    for uid in admins:
+        if not re.fullmatch('[1-9][0-9]{0,15}',str(uid)) or int(uid)>=2**53:
+            raise ValueError("Adminning raqamli Telegram ID sini yozing.")
+        ids.append(int(uid))
+    result=[]
+    for channel in channels:
+        if not isinstance(channel,str): raise ValueError("Kanal formati xato.")
+        name=channel.strip().lower()
+        if not re.fullmatch(r'@[a-z][a-z0-9_]{3,31}',name):
+            raise ValueError("Ochiq kanal nomini @kanal shaklida kiriting.")
+        result.append(name)
+    return dict(admins=sorted(set(ids)),channels=list(dict.fromkeys(result)))
+
+def member(result):
+    return result.get('status') in ('creator','administrator','member') or (
+        result.get('status')=='restricted' and result.get('is_member') is True)
+
+def join_message(channels):
+    return "Davom etish uchun kanallarga obuna bo‘ling.\n"+"\n".join("https://t.me/"+ch[1:] for ch in channels)+"\n\nObuna bo‘lgach /tekshir ni bosing."
+
+def change(text,current):
+    cmd,_,arg=text.partition(' ')
+    admins,channels=current['admins'][:],current['channels'][:]
+    arg=arg.strip()
+    if cmd=='/admin_add': admins.append(arg)
+    elif cmd=='/admin_del': admins=[uid for uid in admins if str(uid)!=arg]
+    elif cmd=='/kanal': channels.append(arg)
+    elif cmd=='/kanal_del': channels=[v for v in channels if v!=arg.lower()]
+    else: return None
+    return settings(admins,channels)
+
+def panel(cfg,total,owner):
+    lines=['⚙️ Admin panel',f"Katalog · {total} ta yozuv",
+           '/add Nomi | Tavsif — qo‘shish','/del Nomi — o‘chirish','/katalog — ro‘yxat']
+    if owner:
+        lines.extend(['','Adminlar · '+(', '.join(map(str,cfg['admins'])) or 'yo‘q'),
+                      '/admin_add ID   /admin_del ID','','Majburiy obuna · '+(', '.join(cfg['channels']) or 'o‘chiq'),
+                      '/kanal @kanal   /kanal_del @kanal','Botni avval kanalga administrator qilib qo‘shing.'])
+    return '\n'.join(lines)

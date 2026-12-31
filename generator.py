@@ -29,18 +29,26 @@ powershell -NoProfile -Command "$s=Read-Host 'BOT_TOKEN' -AsSecureString; $env:B
 pause
 """
 
-def bundle(rules, src):
+def bundle(rules, src, program=False, buttons=None):
     rules = rules.copy()
     fallback = rules.pop(None)
     # Split before inserting user data so a replacement cannot affect its contents.
     prefix, tail = RUNNER.split("RULES = {}  # generated",1)
     tail = tail.replace('DEFAULT = "Menyudan tanlang."', "DEFAULT = "+repr(fallback),1)
     code = prefix+"RULES = {\n"+"".join(f"    {k!r}: {v!r},\n" for k,v in rules.items())+"}"+tail
+    if program:
+        code=code.replace('PROGRAM = None\nEXTRA_BUTTONS = []', 'PROGRAM = '+repr(src)+'\nEXTRA_BUTTONS = '+repr(buttons or []),1)
     compile(code,"bot.py","exec")
     stream=io.BytesIO()
     with ZipFile(stream,"w",ZIP_DEFLATED) as z:
         z.writestr("bot.py",code)
         z.writestr("reply.py",src)
-        z.writestr("README.txt",HELP)
+        z.write('controls.py','controls.py')
+        guide=HELP.replace("Python 3.10 yoki yangiroq versiyani o‘rnating. Qo‘shimcha paket kerak emas.","Python 3.12 o‘rnating. ZIP ichidagi fayllarni bir papkada saqlang.").replace("bot.py yakka holda ham ishlaydi.","/admin orqali botni boshqaring.")
+        if program:
+            z.write('runtime.py','runtime.py')
+            z.writestr('requirements.txt','pydantic-monty==1.7.0\n')
+            guide="Avval python -m pip install -r requirements.txt ni bajaring.\n"+guide
+        z.writestr("README.txt",guide+"\nBot egasi /kanal @kanal va /admin_add ID yordamida sozlaydi.")
         z.writestr("start.cmd",START.replace("\n","\r\n"))
     return stream.getvalue()

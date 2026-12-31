@@ -1,4 +1,15 @@
-# BotMakon 1.0
+# BotMakon 2.0
+
+## AI va Python
+
+- Saytda tavsifni yozib “AI bilan yaratish” tugmasini bosing. Kalitsiz Qwen Coder brauzerda taxminan 650 MB yuklaydi. Model, internet va xotira kerak. /build so‘rovi bilan faqat tahrirga tanlangan kod va sinov xabari serverga uzatiladi.
+- GROQ_API_KEY Render sirlariga qo‘shilsa, Telegram /ai hamda kirgan foydalanuvchilar uchun sayt Groq orqali yangi Python kodi yaratadi. Tavsif Groq ga yuboriladi. Sirlarni yozmang. GROQ_MODEL standart qiymati llama-3.3-70b-versatile. Tashqi xizmat kvota va tariflarini operator boshqaradi. Dastur bir foydalanuvchiga 5 daqiqada 3 so‘rov, jarayon bo‘yicha soatiga 20 ta so‘rov bilan chegaralangan. Yangi PostgreSQL bazasi uchun bir marta maxfiy ma’lumotsiz qisqa generatsiya tekshiruvi bajariladi.
+- Mustaqil Python rejimi AI yozgan matnni ko‘rish va yuklash uchun. Uni avtomatik ishga tushirmang. Kodni tekshiring. Kerak bo‘lsa alohida muhitda pyTelegramBotAPI o‘rnating.
+- Platformadagi Python rejimida reply(text, state) matn qaytaradi. BUTTONS — ixtiyoriy tugmalar ro‘yxati. Bir foydalanuvchining state lug‘ati 8 KB gacha, /reset bilan tozalanadi. Statik javoblardan tashqari dasturlar pydantic-monty muhitida alohida workerda ishlaydi. Tashqi ulanish, fayllar va istalgan paketlarni o‘rnatish yo‘q. Tayyor telebot yoki aiogram botining faqat sodda matnli handlerlari moslashtiriladi. Asl dasturning barcha ishlari ko‘chmaydi. Avval shaxsiy test botida sinang.
+- Kod hajmi 64 KB va 410 qator. Telegramda /deploy orqali fayl yuklanadi. Ichiga token yozilmasin. Oldingi ma’lumot, kanal sozlamalari, adminlar va suhbat holati oddiy yangilashda qoladi. .bm zaxiraga admin va obuna huquqlari kirmaydi, yangi bazaga ko‘chganda ularni qayta sozlang.
+- Botlarim → Admin panel yoki ulangan botda /admin. Egasi /admin_add ID va /admin_del ID orqali katalog menejerlarini belgilaydi. /kanal @kanal va /kanal_del @kanal bilan 4 tagacha ochiq kanal ulanadi. Har bir kanalda bot administrator bo‘lishi kerak. A’zolik tekshirilmasa xizmat ochilmaydi. Foydalanuvchi /tekshir orqali qayta tekshiradi.
+- Mustaqil ZIP doim controls.py faylini o‘z ichiga oladi. Dinamik kod uchun runtime.py va requirements.txt ham qo‘shiladi. Alohida AI .py natijasi bilan ZIP loyihasini farqlang.
+
 
 O‘zbekcha Telegram bot yaratish xizmati va veb-ustaxona. Bir FastAPI web service barcha botlar uchun Telegram webhooklarini qabul qiladi. Foydalanuvchi kodi erkin Python sifatida bajarilmaydi. Qo‘llanadigan shaklni namuna.py da ko‘ring.
 
@@ -32,7 +43,7 @@ Bosh bot bilan shaxsiy chatda /start bosing. Shablon tanlang yoki “Botni serve
 
 ## Kod va cheklovlar
 
-Bitta reply(text) funksiyasi, if text == "buyruq" va satr qaytaruvchi return qatorlari. /start va yakuniy javob shart. Import, tashqi kutubxonalar, arbitrary code, arxivlar qo‘llanmaydi. Server fayllarni ishga tushirmasdan sintaksis daraxti orqali tekshiradi. 64 KB, 410 qator, har bir egaga 5 bot. Shaxsiy chatlar uchun. Bir botga 2000 katalog yozuvi, har foydalanuvchiga 200 saqlangan matn.
+Statik formatda bitta reply(text) funksiyasi, if text == "buyruq" va satr qaytaruvchi return qatorlari. /start va yakuniy javob shart. Import, tashqi kutubxonalar, arbitrary code, arxivlar qo‘llanmaydi. Server fayllarni ishga tushirmasdan sintaksis daraxti orqali tekshiradi. 64 KB, 410 qator, har bir egaga 5 bot. Shaxsiy chatlar uchun. Bir botga 2000 katalog yozuvi, har foydalanuvchiga 200 saqlangan matn.
 
 Bu sinov xizmati. Ommaviy foydalanishdan avval alohida moderatsiya, tarmoq bo‘yicha cheklovlar, maxfiylik tartibi, avtomatik zaxiralash va monitoringni sozlang. Tokenlar shifrlanadi, katalog va yozuvlar bazada ochiq. Takroriy webhooklar filtrlanadi, yuborish xatosida javob yo‘qolishi mumkin. Tashqi dasturlardagi eski ma’lumotlar avtomatik import qilinmaydi.
 

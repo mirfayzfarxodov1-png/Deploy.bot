@@ -1,8 +1,11 @@
-"""BotMakon • Python 3.10+ • SQLite • faqat standart kutubxona.
+"""BotMakon • Python 3.10+ • SQLite.
 BOT_TOKEN va OWNER_ID muhit o‘zgaruvchilarini o‘rnating.
 BotMakon webhooki ulangan bo‘lsa, boshqa bot tokenini tanlang.
 """
 import json
+import controls
+PROGRAM = None
+EXTRA_BUTTONS = []
 import os
 import sqlite3
 import time
@@ -29,12 +32,14 @@ def start_db(path):
     DB.executescript("""
         CREATE TABLE IF NOT EXISTS items(
         person INTEGER, name TEXT, val TEXT, video TEXT, PRIMARY KEY(person,name));
+        CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY, config TEXT);
+        CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY, value TEXT);
         CREATE TABLE IF NOT EXISTS progress(id INTEGER PRIMARY KEY, next_id INTEGER);
         INSERT OR IGNORE INTO progress VALUES(1,0);
     """)
 
 def keyboard():
-    labels = [k for k in RULES if k not in ("/start", "/yordam") and len(k)<=64][:20]
+    labels = EXTRA_BUTTONS[:] or [k for k in RULES if k not in ("/start", "/yordam") and len(k)<=64][:20]
     labels += ["/katalog", "/random", "/list", "/yordam"]
     return {"keyboard":[labels[i:i+2] for i in range(0,len(labels),2)],"resize_keyboard":True}
 
@@ -45,14 +50,39 @@ def process(msg):
     if video:
         t = msg.get("caption","").strip()
     run = DB.execute
-    if user==OWNER and t.startswith("/add "):
+    current=run("SELECT config FROM preferences WHERE id=1").fetchone()
+    cfg=json.loads(current[0]) if current else controls.settings([],[])
+    staff=user==OWNER or user in cfg['admins']
+    if t=='/id': return str(user)
+    if t=='/admin' and staff:
+        return controls.panel(cfg,run("SELECT count(*) FROM items WHERE person=0").fetchone()[0],user==OWNER)
+    if user==OWNER:
+        try: new=controls.change(t,cfg)
+        except ValueError as exc: return str(exc)
+        if new is not None:
+            try:
+                for channel in new['channels']:
+                    if channel not in cfg['channels'] and call("getChatMember",chat_id=channel,user_id=int(TOKEN.split(':')[0]))['status'] not in ('creator','administrator'):
+                        return 'Botni kanalga admin qiling.'
+            except Exception: return 'Kanal yoki bot adminligini tekshiring.'
+            run("INSERT OR REPLACE INTO preferences VALUES(1,?)",(json.dumps(new),))
+            return 'Saqlandi. /admin'
+    if not staff:
+        try: missing=[c for c in cfg['channels'] if not controls.member(call("getChatMember",chat_id=c,user_id=user))]
+        except Exception: return 'Obuna tekshirilmadi. /tekshir'
+        if missing: return controls.join_message(missing)
+    if t=='/tekshir': t='/start'
+    if t=='/reset':
+        run('DELETE FROM sessions WHERE id=?',(user,))
+        return 'Suhbat tozalandi. /start'
+    if staff and t.startswith("/add "):
         key, sep, val = t[5:].partition("|")
         key = key.strip().casefold()
         if not key or len(key)>60 or key.startswith("/") or not (video or val.strip()):
             return "/add Nomi | Tavsif"
         run("INSERT OR REPLACE INTO items VALUES(0,?,?,?)",(key,val.strip()[:1800],video))
         return "Katalogga qo‘shildi."
-    if user==OWNER and t.startswith("/del "):
+    if staff and t.startswith("/del "):
         run("DELETE FROM items WHERE person=0 AND name=?",(t[5:].strip().casefold(),))
         return "Katalog yangilandi."
     if t.startswith("/save "):
@@ -80,6 +110,13 @@ def process(msg):
     if row and row[1]:
         call("sendVideo",chat_id=user,video=row[1],caption=t[:60])
         return None
+    if PROGRAM and not row:
+        import runtime
+        last=run("SELECT value FROM sessions WHERE id=?",(user,)).fetchone()
+        try: answer,state=runtime.execute(PROGRAM,t,json.loads(last[0]) if last else {})
+        except ValueError as e: return str(e)
+        run("INSERT OR REPLACE INTO sessions VALUES(?,?)",(user,json.dumps(state)))
+        return answer
     return RULES.get(t, row[0] if row else DEFAULT)
 
 def main():

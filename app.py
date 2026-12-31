@@ -4,6 +4,8 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from templates import ideas, source, search
 from generator import bundle
+import runtime,controls,intelligence
+from functools import lru_cache
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 import httpx,uvicorn
@@ -23,6 +25,7 @@ vault=Fernet(base64.urlsafe_b64encode(hashlib.sha256(secret.encode()).digest()))
 init()
 def fail(s):
     raise ValueError(s)
+@lru_cache(maxsize=96)
 def check(src):
     bad="Faqat namunadagi if text == ... va return qatorlaridan foydalaning."
     if not isinstance(src,str) or len(src.encode())>65536 or len(src.splitlines())>410:
@@ -64,8 +67,19 @@ def template(kind):
         return "/katalog — ro‘yxat, /save matn — saqlash, /list — saqlanganlar"
     return "{hint}"
 '''
+def is_program(src):
+    if not isinstance(src,str) or len(src)>65536: fail("64 KB gacha Python matni kerak.")
+    if runtime.TOKEN.search(src): fail('Maxfiy kalitni fayldan olib tashlang.')
+    try: check(src)
+    except ValueError: return True
+    return False
+
+def validate(src):
+    if is_program(src):
+        runtime.execute(src,"/start",{})
+
 def publish(owner,b,src,identity=None):
-    check(src)
+    validate(src)
     with transaction():
         row=q('SELECT owner FROM bots WHERE id=?',(b,)).fetchone()
         if identity:
@@ -92,12 +106,13 @@ def remove(b,person,key):
 
 def answer(b,user,t):
     owner,src=q('SELECT owner,src FROM bots JOIN versions ON id=bot WHERE id=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()
-    rules=check(src)
+    access=config(b)
+    staff=user==owner or user in access['admins']
     if t=='/random':
         row=q('SELECT key,value FROM entries WHERE bot=? AND person=0 ORDER BY random() LIMIT 1',(b,)).fetchone()
         return f"{row[0]}\n{row[1]}" if row else "Hozircha bo‘sh."
     if t=='/xabar': return "/xabar matn yozing. Xabar va Telegram ID bot egasiga yuboriladi."
-    if t.startswith('/add ') and user==owner:
+    if t.startswith('/add ') and staff:
         key,sep,val=t[5:].partition('|')
         if not sep or not key.strip() or not val.strip() or len(key)>60: return '/add Nomi | Tavsif yoki havola'
         with transaction():
@@ -107,7 +122,7 @@ def answer(b,user,t):
     if t.startswith('/save ') and t[6:].strip():
         put(b,user,t[6:][:80],t[6:][:500])
         return "Saqlandi."
-    if t.startswith('/del ') and user==owner: return remove(b,0,t[5:].strip().casefold())
+    if t.startswith('/del ') and staff: return remove(b,0,t[5:].strip().casefold())
     if t.startswith('/forget '): return remove(b,user,t[8:].strip()[:80])
     if t.startswith('/find '):
         query=t[6:].strip().casefold()
@@ -115,6 +130,15 @@ def answer(b,user,t):
     if t in ('/list','/katalog'):
         return '\n'.join(x[0] for x in q('SELECT CASE WHEN person=0 THEN key ELSE value END FROM entries WHERE bot=? AND person=? ORDER BY key LIMIT 50',(b,user if t=='/list' else 0)))[:1900] or "Hozircha bo‘sh."
     match=q('SELECT value FROM entries WHERE bot=? AND person=0 AND key=?',(b,t.casefold())).fetchone()
+    if is_program(src):
+        if match: return match[0]
+        row=q('SELECT value FROM conversations WHERE bot=? AND person=?',(b,user)).fetchone()
+        prior=json.loads(row[0]) if row else {}
+        msg,state=runtime.execute(src,t,prior)
+        if state!=prior:
+            q("INSERT INTO conversations VALUES(?,?,?) ON CONFLICT(bot,person) DO UPDATE SET value=excluded.value",(b,user,json.dumps(state)))
+        return msg
+    rules=check(src)
     return rules.get(t,match[0] if match else rules[None])
 sessions={}; codes={}; pending={}; status={}; username=''
 def listing(u):
@@ -126,6 +150,33 @@ def listing(u):
     return [dict(id=b,name=n,v=v,src=s,active=bool(a),catalog=count,messages=messages,
                  state=status.get(b,'Ulangan') if a else 'To‘xtagan') for b,n,v,s,a,count,messages in rows]
 
+def config(b):
+    row=q("SELECT config FROM bot_controls WHERE bot=?",(b,)).fetchone()
+    return json.loads(row[0]) if row else controls.settings([],[])
+
+async def set_controls(b,u,admins,channels):
+    row=q('SELECT token FROM bots WHERE id=? AND owner=?',(b,u)).fetchone()
+    if not row: fail("Faqat bot egasi sozlay oladi.")
+    cfg=controls.settings(admins,channels)
+    if u in cfg['admins']: fail("Bot egasida barcha ruxsatlar bor.")
+    tok=vault.decrypt(row[0]).decode()
+    for ch in cfg['channels']:
+        if ch in config(b)['channels']: continue
+        try:
+            details=await api(tok,'getChatMember',chat_id=ch,user_id=b)
+        except Exception: fail(f"{ch} topilmadi. Botni kanalga admin qiling.")
+        if details.get('status') not in ('administrator','creator'): fail(f"Botni {ch} ga admin qiling.")
+    q('INSERT INTO bot_controls VALUES(?,?) ON CONFLICT(bot) DO UPDATE SET config=excluded.config',(b,json.dumps(cfg)))
+    return cfg
+
+async def missing_channels(cfg,tok,u):
+    missing=[]
+    for name in cfg['channels']:
+        try: result=await api(tok,'getChatMember',chat_id=name,user_id=u)
+        except Exception: fail("Obuna tekshirilmadi. Bot adminligini tekshiring, keyin /tekshir ni bosing.")
+        if not controls.member(result): missing.append(name)
+    return missing
+
 def canonical(rules):
     js=lambda v: json.dumps(v,ensure_ascii=False)
     body=['def reply(text):']
@@ -135,13 +186,17 @@ def canonical(rules):
     return '\n'.join(body+['    return '+js(rules[None]),''])
 
 def archive(src):
+    if is_program(src):
+        validate(src)
+        code,_,labels,_=runtime.prepare(src)
+        return bundle({None:""},code,program=True,buttons=labels)
     rules=check(src)
     clean=canonical(rules)
     check(clean)
     return bundle(rules,clean)
 
 def keys(src):
-    labels=[k for k in check(src) if k and k not in ('/start','/yordam','/katalog','/random','/list') and len(k)<=64][:20]
+    labels=runtime.prepare(src)[2] if is_program(src) else [k for k in check(src) if k and k not in ('/start','/yordam','/katalog','/random','/list') and len(k)<=64][:20]
     return labels+['/katalog','/random','/list','/yordam']
 
 limits=OrderedDict()
@@ -178,7 +233,7 @@ async def identify(tok):
     if str(me['id'])==master.split(':')[0]: fail("Bosh botni ulab bo‘lmaydi.")
     if (await api(tok,'getWebhookInfo'))['url'] not in ('',hook_url(me['id'])): fail("Avval mavjud webhookni o‘chiring.")
     return me['id'],('@'+me['username'],tok)
-menu=['✨ Bot yaratish','🚀 Serverga chiqarish','🤖 Botlarim','🌐 Saytga kirish','🔍 Shablon izlash','📖 Yordam']
+menu=['✨ Bot yaratish','🚀 Serverga chiqarish','🤖 Botlarim','🌐 Saytga kirish','🔍 Shablon izlash','📖 Yordam','🧠 AI bilan yaratish']
 def ideas_page(page):
     page=max(1,min(10,page))
     rows=ideas[(page-1)*10:page*10]
@@ -194,6 +249,21 @@ async def manage(m):
     aliases={'Bot yaratish':0,'Botni serverga chiqarish':1,'Botlarim':2,'Saytga kirish':3,
              '/ideas':0,'/deploy':1,'/bots':2,'/panel':3,'/search':4,'/help':5}
     if t in aliases: t=menu[aliases[t]]
+    if t in ('/ai',menu[6]) or t.startswith('/ai '):
+        pending.pop(u,None)
+        if not intelligence.KEY:
+            return "🧠 Botni o‘z so‘zlaringiz bilan tasvirlang. AI brauzerda ishlaydi.\n"+site+"/?ai=1",menu
+        pending[u]=('ai',None,time.time()+300)
+        return "Bot vazifasini yozing. Tavsif Groq AI ga yuboriladi. Token yoki shaxsiy ma’lumot kiritmang. /cancel",[]
+    if step=='ai' and t and not t.startswith('/') and t not in menu:
+        if not allow(('ai',u),3,300) or not allow('cloud',20,3600): fail("Bepul AI limiti tugadi.")
+        src=await intelligence.generate(client,t)
+        validate(src)
+        pending[u]=('token',src,time.time()+300)
+        await send_code(u,src)
+        return "AI kodi yaratildi. Botni ulash uchun alohida @BotFather tokenini yuboring yoki /cancel ni bosing.",[]
+    if t=='/python':
+        return "Tayyor .py yuklash — /deploy\n\nBUTTONS = ['Sanash']\ndef reply(text, state):\n    state['n'] = state.get('n', 0) + 1\n    return str(state['n'])\n\nOddiy TeleBot va aiogram matn handlerlari ham moslashtiriladi. Import va tashqi ulanish yopiq.",menu
     if t=='🏠 Bosh menyu' or t.startswith('/start '): t='/start'
     if t=='/id': return f"Sizning Telegram ID raqamingiz — {u}",menu
     if t.startswith('/find ') or (step=='search' and t and not t.startswith('/') and t not in menu):
@@ -253,7 +323,7 @@ async def manage(m):
             code=secrets.token_urlsafe(18)
             codes[code]=(u,time.time()+180)
             return f"{site}\nBir martalik kirish kodi (3 daqiqa)\n{code}",menu
-        return "👋 BotMakonga xush kelibsiz!\n\n100 ta shablondan tanlang, botingizni ulang yoki Python loyihasini yuklab oling.\n\n/ideas — shablonlar\n/panel — saytga kirish\n/help — qo‘llanma",menu
+        return "👋 BotMakonga xush kelibsiz!\n\n🧠 /ai — g‘oyadan bot yaratish\n/python — tayyor Python fayli\n/admin — o‘z botingizda boshqaruv\n\n/ideas — shablonlar\n/panel — saytga kirish\n/help — qo‘llanma",menu
     if t in ('Anime','Kino','Do‘kon','FAQ'):
         pending[u]=('token',template(t),time.time()+300)
         return "Yangi botingiz tokenini yuboring. Platforma uni boshqaradi. Bekor qilish /cancel",[]
@@ -271,7 +341,7 @@ async def manage(m):
         b,ident=await identify(t)
         if not arg:
             pending[u]=('file',(b,ident),time.time()+300)
-            return "5 daqiqada .py fayl yuboring yoki namunani tahrirlab jo‘nating.\n"+template('Anime'),[]
+            return "5 daqiqada tokensiz .py fayl yuboring. Mos formatlar uchun /python. Namuna\n"+template('Anime'),[]
         src=arg
     elif step in ('file','update'):
         if step=='file': b,ident=arg
@@ -279,7 +349,7 @@ async def manage(m):
         src=t
         if 'document' in m:
             d=m['document']
-            if not d.get('file_name','').endswith('.py') or d.get('file_size',99999)>65536: fail("64 KB gacha .py kerak.")
+            if not d.get('file_name','').lower().endswith('.py') or d.get('file_size',99999)>65536: fail("64 KB gacha .py kerak.")
             f=await api(master,'getFile',file_id=d['file_id'])
             r=await client.get(f"https://api.telegram.org/file/bot{master}/{f['file_path']}")
             src=r.content.decode('utf-8-sig')
@@ -302,12 +372,27 @@ async def bind(b,tok):
               allowed_updates=['message'],max_connections=1)
 
 async def deploy(u,b,src,ident=None):
-    check(src)
+    validate(src)
     if ident:
         if q("SELECT 1 FROM bots WHERE id=?",(b,)).fetchone(): fail("Bot avval ulangan. Yangilashni tanlang.")
         if q("SELECT count(*) FROM bots WHERE owner=?",(u,)).fetchone()[0]>=5: fail("Limit 5 ta bot.")
         await bind(b,ident[1])
     return publish(u,b,src,ident)
+
+async def ai_smoke():
+    # Once per database, with a fixed task only. Never transmit bot code or user data.
+    if not intelligence.KEY or not dsn: return
+    try:
+        q("CREATE TABLE IF NOT EXISTS integration_checks(name TEXT PRIMARY KEY, result TEXT)")
+        if not q("INSERT INTO integration_checks VALUES('groq_v2','started') ON CONFLICT(name) DO NOTHING").rowcount: return
+        sample=await intelligence.generate(client,'Create a bot returning exactly SALOM when it receives /start and echoing all other messages. No buttons needed.')
+        msg,_=runtime.execute(sample,'/start',{})
+        echo,_=runtime.execute(sample,'BotMakon',{})
+        result='passed' if msg.strip()=='SALOM' and echo.strip()=='BotMakon' else 'unexpected output'
+        q("UPDATE integration_checks SET result=? WHERE name='groq_v2'",(result,))
+        print("AI generation and isolated execution:",result,flush=True)
+    except Exception as exc:
+        print("AI startup check failed:",type(exc).__name__,flush=True)
 
 async def install():
     global username
@@ -323,9 +408,10 @@ async def install():
             username=me['username']
             print("Telegram webhook ready",flush=True)
             try:
-                commands=[('start','Bosh menyu'),('ideas','100 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
+                commands=[('start','Bosh menyu'),('ai','AI bilan yaratish'),('python','Python fayl va misol'),('ideas','100 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
                 await api(master,'setMyCommands',commands=[dict(command=k,description=v) for k,v in commands])
             except Exception: print("Menu update failed",flush=True)
+            await ai_smoke()
             return
         except Exception:
             print("Telegram unavailable. Check BOT_TOKEN. Retrying.",flush=True)
@@ -334,15 +420,16 @@ async def install():
 @asynccontextmanager
 async def life(app):
     global client
-    async with httpx.AsyncClient(timeout=12,trust_env=bool(master)) as client:
-        job=asyncio.create_task(install()) if master else None
-        try:
-            yield
-        finally:
-            if job:
-                job.cancel()
-                await asyncio.gather(job,return_exceptions=True)
-
+    with runtime.workers():
+        async with httpx.AsyncClient(timeout=12,trust_env=bool(master)) as client:
+            job=asyncio.create_task(install()) if master else None
+            try:
+                yield
+            finally:
+                if job:
+                    job.cancel()
+                    await asyncio.gather(job,return_exceptions=True)
+    
 app=FastAPI(lifespan=life,docs_url=None,redoc_url=None,openapi_url=None)
 
 @app.middleware('http')
@@ -351,6 +438,9 @@ async def headers(request,call_next):
     response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
         'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
         'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; form-action 'self'"})
+    if request.url.path=='/assets/infer.js':
+        response.headers['Content-Security-Policy']=("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; "
+            "connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob:; worker-src 'self' blob:")
     return response
 
 @app.get('/healthz')
@@ -358,7 +448,7 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'1.0'}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.0'}
 
 app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
@@ -368,7 +458,7 @@ async def home():
 
 @app.get('/studio')
 async def studio():
-    return {'username':username,'ideas':ideas}
+    return {'username':username,'ideas':ideas,'cloud':bool(intelligence.KEY)}
 
 @app.post('/build')
 async def build(request:Request):
@@ -380,6 +470,13 @@ async def build(request:Request):
         if params.get('zip'):
             return Response(archive(src),media_type='application/zip',
                             headers={'Content-Disposition':'attachment; filename="BotMakon.zip"'})
+        if is_program(src):
+            code,_,labels,adapted=runtime.prepare(src)
+            state=params.get('state',{})
+            text=params.get('text','/start')
+            if not isinstance(text,str) or not isinstance(state,dict) or len(json.dumps(state))>8192: fail("Sinov qiymatlari xato.")
+            msg,state=runtime.execute(src,text,state)
+            return {'src':code,'buttons':keys(src),'program':True,'adapted':adapted,'msg':msg,'state':state}
         rules=check(src)
         return {'src':canonical(rules),'buttons':keys(src),'pairs':list(rules.items())}
     except (ValueError,TypeError,OverflowError) as e:
@@ -406,8 +503,26 @@ async def child(b,tok,m):
     u=m['from']['id']
     text=m.get('text','').strip()
     caption=m.get('caption','').strip()
+    owner=q('SELECT owner FROM bots WHERE id=?',(b,)).fetchone()[0]
+    cfg=config(b)
+    staff=u==owner or u in cfg['admins']
+    if text=='/id': return str(u)
+    if text=='/admin':
+        if not staff: return "Admin huquqi yo‘q."
+        return controls.panel(cfg,q('SELECT count(*) FROM entries WHERE bot=? AND person=0',(b,)).fetchone()[0],u==owner)
+    if text.split(' ')[0] in ('/admin_add','/admin_del','/kanal','/kanal_del'):
+        if u!=owner: return "Faqat bot egasi sozlay oladi."
+        await set_controls(b,u,**controls.change(text,cfg))
+        return 'Saqlandi. /admin'
+    if not staff:
+        missing=await missing_channels(cfg,tok,u)
+        if missing: return controls.join_message(missing)
+    if text=='/tekshir': text='/start'
+    if text=='/reset':
+        q('DELETE FROM conversations WHERE bot=? AND person=?',(b,u))
+        return 'Suhbat holati tozalandi. /start'
     if m.get('video') and caption.startswith('/add '):
-        if not q('SELECT 1 FROM bots WHERE id=? AND owner=?',(b,u)).fetchone(): return 'Bu amal faqat bot egasi uchun.'
+        if not staff: return 'Bu amal faqat bot egasi uchun.'
         key=caption[5:].strip().casefold()
         if not 1<=len(key)<=60 or key.startswith('/'): return 'Video izohiga /add Nomi yozing.'
         with transaction():
@@ -450,7 +565,7 @@ async def webhook(b:int,r:Request):
     try:
         if b:
             msg=await child(b,tok,m)
-            buttons=keys(q('SELECT src FROM versions WHERE bot=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()[0])
+            buttons=['/tekshir'] if msg and '/tekshir' in msg else keys(q('SELECT src FROM versions WHERE bot=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()[0])
         else: msg,buttons=await manage(m)
     except ValueError as exc:
         msg,buttons=str(exc)[:200] if type(exc) is ValueError else 'Fayl formati noto‘g‘ri.',[] if b else menu
@@ -470,9 +585,10 @@ def backup(b,u):
     blob={'bot':b,'owner':u,
           'src':q('SELECT src FROM versions WHERE bot=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()[0],
           'entries':q('SELECT person,key,value FROM entries WHERE bot=? LIMIT 20001',(b,)).fetchall(),
+          'states':q('SELECT person,value FROM conversations WHERE bot=? LIMIT 20001',(b,)).fetchall(),
           'videos':q('SELECT title,file_id FROM videos WHERE bot=?',(b,)).fetchall()}
     raw=json.dumps(blob,ensure_ascii=False).encode()
-    if len(blob['entries'])>20000 or len(raw)>5000000: fail("Nusxa juda katta. PostgreSQL eksportidan foydalaning.")
+    if len(blob['states'])>20000 or len(blob['entries'])>20000 or len(raw)>5000000: fail("Nusxa juda katta. PostgreSQL eksportidan foydalaning.")
     return vault.encrypt(raw).decode()
 
 def restore(b,u,data):
@@ -480,11 +596,13 @@ def restore(b,u,data):
     try: blob=json.loads(vault.decrypt(data.encode()))
     except Exception: fail("Nusxa yaroqsiz yoki DATA_KEY boshqa.")
     if blob.get('owner')!=u or blob.get('bot')!=b: fail("Nusxa boshqa botga tegishli.")
-    check(blob['src'])
+    validate(blob['src'])
     with transaction():
         v=q("SELECT max(v) FROM versions WHERE bot=?",(b,)).fetchone()[0]+1
         q('INSERT INTO versions VALUES(?,?,?)',(b,v,blob['src']))
         q('DELETE FROM versions WHERE bot=? AND v<=?',(b,v-20))
+        for uid,value in blob.get('states',[]):
+            q("INSERT INTO conversations VALUES(?,?,?) ON CONFLICT(bot,person) DO NOTHING",(b,uid,value))
         videos=dict(blob['videos'])
         for person,k,value in blob['entries']:
             added=q('INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(bot,person,key) DO NOTHING',(b,person,k,value)).rowcount
@@ -523,13 +641,20 @@ async def endpoint(r:Request):
         b=d.get('id',0)
         if type(b)!=int or not 0<=b<2**53: fail('ID xato.')
         if op=='save':
-            src=d['src']; check(src)
+            src=d['src']; validate(src)
             if b:
                 if 'v' in d and q("SELECT max(v) FROM versions WHERE bot=?",(b,)).fetchone()[0]!=d['v']: fail("Bot o‘zgardi. Sahifani yangilang.")
                 publish(u,b,src)
             else:
                 b,ident=await identify(d['token'])
                 await deploy(u,b,src,ident)
+        elif op=='generate':
+            if not allow(('ai',u),3,300) or not allow('cloud',20,3600): fail('AI limiti tugadi.')
+            return {'src':await intelligence.generate(client,d['prompt'],d.get('full') is True)}
+        elif op in ('controls','configure'):
+            if not q("SELECT 1 FROM bots WHERE id=? AND owner=?",(b,u)).fetchone(): fail("Bot topilmadi.")
+            if op=='controls': return config(b)
+            return await set_controls(b,u,d['admins'],d['channels'])
         elif op=='toggle': toggle(b,u)
         elif op=='backup': return {'data':backup(b,u)}
         elif op=='restore': restore(b,u,d['data'])

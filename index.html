@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BotMakon — Telegram bot ustaxonasi</title>
 <meta name="theme-color" content="#17152c"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
-<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css">
-<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js"></script></head>
+<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=2">
+<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js?v=2"></script></head>
 <body>
 <div id="shade" hidden></div>
 <aside id="sidebar">
@@ -22,7 +22,7 @@
 <button id="guide"><i data-i="book"></i>Qo‘llanma</button></nav>
 <div class="spacer"></div>
 <a class="tg" id="telegram" target="_blank" rel="noopener"><i data-i="plane"></i>Telegram bot<i data-i="external"></i></a>
-<div class="foot">BotMakon <span>v1.0</span></div>
+<div class="foot">BotMakon <span>v2.0</span></div>
 </aside>
 <main>
 <header><button class="icon hamburger" id="hamburger" aria-label="Menyuni ochish"><i data-i="menu"></i></button>
@@ -31,8 +31,12 @@
 <div class="spacer"></div><button class="icon" id="theme" aria-label="Rang rejimi" title="Rang rejimi"><i data-i="moon"></i></button><button class="border" id="auth"><i data-i="plane"></i><span>Kirish</span></button></header>
 <div class="wrap">
 <section id="home">
-<div class="heading"><div><h1>Bot ustaxonasi</h1><p>Shablonni tanlang, botni sozlang va Telegram’da ishga tushiring.</p></div>
+<div class="heading"><div><h1>Bot ustaxonasi</h1><p>AI bilan kod yozing yoki tayyor Python botingizni ulang.</p></div>
 <div class="actions"><button id="download" class="border"><i data-i="download"></i>Kodni olish</button><button class="primary" id="launch"><i data-i="rocket"></i><span>Ishga tushirish</span></button></div></div>
+<section class="aiHero">
+<div class="aiIntro"><div class="eyebrow"><i data-i="spark"></i> BOTMAKON AI</div><h2>Qanday bot yaratamiz?</h2>
+<div class="compose"><textarea rows="2" maxlength="1600" id="aiText" aria-label="Bot g‘oyasi" placeholder="Masalan, kitobxonlar uchun kunlik o‘qilgan betlarni saqlaydigan va jami natijani ko‘rsatadigan bot…"></textarea>
+<div class="aiTools"><button id="uploadHero"><i data-i="upload"></i>Python yuklash</button><button class="primary" id="createAI"><i data-i="spark"></i>AI bilan yaratish</button></div></div></div><img alt="" src="/assets/orbit.svg"></section>
 <div class="sectionTitle"><h2>Shablonlar</h2><button class="link" data-page="gallery">Barchasi <span>100</span><i data-i="arrow"></i></button></div>
 <div class="tiles" id="top"></div>
 <div id="mobileTabs" class="seg"><button class="active" data-pane="edit">Sozlamalar</button><button data-pane="preview">Suhbat</button></div>
@@ -49,10 +53,10 @@
 <label for="help">Yordam · /yordam</label><textarea id="help" rows="3" maxlength="1800"></textarea>
 <label for="fallback">Noma’lum xabarga javob</label><textarea id="fallback" rows="2" maxlength="1800"></textarea></details>
 </div>
-<div id="codeBox" hidden><div class="sectionTitle"><b>reply.py</b><button id="copy" class="link"><i data-i="copy"></i>Nusxalash</button></div><textarea spellcheck="false" aria-label="Python kodi" id="src" rows="18"></textarea>
-<button id="check" class="border"><i data-i="check"></i>Tekshirish va qo‘llash</button><p class="mini">64 KB gacha. Faqat reply(text) ichidagi matnli if va return qoidalari. Mustaqil Python loyihasini “Kodni olish” orqali oling.</p></div>
+<div id="codeBox" hidden><div class="sectionTitle"><b>reply.py</b><button id="copy" class="link"><i data-i="copy"></i>Nusxalash</button></div><div id="programNote" class="mini" hidden>Python rejimi · kod alohida muhitda ishlaydi. Uni “Tekshirish va qo‘llash” bilan sinang.</div><textarea spellcheck="false" aria-label="Python kodi" id="src" rows="18"></textarea>
+<button id="check" class="border"><i data-i="check"></i>Tekshirish va qo‘llash</button><p class="mini">64 KB gacha. reply(text) yoki reply(text, state). Har safar matn qaytaring. /reset suhbat holatini tozalaydi.</p></div>
 <div id="errors" role="alert"></div>
-<div class="bottom"><button id="draft" class="border"><i data-i="bookmark"></i>Saqlash</button><button class="subtle" id="fromText"><i data-i="spark"></i>Matndan yaratish</button></div>
+<div class="bottom"><button id="draft" class="border"><i data-i="bookmark"></i>Saqlash</button><button class="subtle" id="fromText"><i data-i="spark"></i>Tezkor menyu</button></div>
 </div>
 </article>
 <article id="preview">
@@ -63,7 +67,7 @@
 <form id="say"><input id="text" placeholder="Xabar yozing…" autocomplete="off" aria-label="Xabar" maxlength="1800" required><button class="primary icon" aria-label="Yuborish"><i data-i="send"></i></button></form>
 </article></div>
 </section>
-<section hidden id="gallery"><div class="heading"><div><h1>Shablonlar</h1><p>100 ta tayyor bot g‘oyasi. Istalganini o‘z uslubingizga moslang.</p></div><button class="border" id="smart"><i data-i="spark"></i>Matndan yaratish</button></div>
+<section hidden id="gallery"><div class="heading"><div><h1>Shablonlar</h1><p>100 ta tayyor bot g‘oyasi. Istalganini o‘z uslubingizga moslang.</p></div><button class="border" id="smart"><i data-i="spark"></i>Tezkor menyu</button></div>
 <div class="filters"><input id="search" type="search" placeholder="Shablon qidirish…" aria-label="Shablon qidirish"><select id="group" aria-label="Toifa"><option value="">Barcha toifalar</option></select></div><div id="result" class="mini"></div><div class="tiles" id="all"></div></section>
 <section hidden id="mine"><div class="heading"><div><h1>Botlarim</h1><p>Telegram botlar, versiyalar, katalog va zaxira nusxalar.</p></div><button class="border" id="refresh"><i data-i="restart"></i>Yangilash</button></div><div id="owned"></div></section>
 <section hidden id="saved"><h1>Saqlanganlar</h1><p>Qoralamalar shu brauzerda saqlanadi. Ularni fayl sifatida ham yuklab olishingiz mumkin.</p><div id="drafts"></div></section>

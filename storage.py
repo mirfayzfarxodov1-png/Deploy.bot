@@ -56,3 +56,8 @@ def init():
         bot BIGINT, event BIGINT, received BIGINT, PRIMARY KEY(bot,event))""")
     q("CREATE INDEX IF NOT EXISTS delivery_time ON delivery(received)")
     print("Storage ready:", "PostgreSQL" if dsn else "SQLite", flush=True)
+    q("""CREATE TABLE IF NOT EXISTS bot_controls(
+         bot BIGINT PRIMARY KEY REFERENCES bots(id), config TEXT NOT NULL)""")
+    q("""CREATE TABLE IF NOT EXISTS conversations(
+         bot BIGINT REFERENCES bots(id), person BIGINT, value TEXT NOT NULL,
+         PRIMARY KEY(bot,person))""")
