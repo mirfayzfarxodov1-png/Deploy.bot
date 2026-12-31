@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: botmakon
+    runtime: python
+    region: frankfurt
+    plan: free
+    buildCommand: pip install -r requirements.txt && python -m unittest
+    startCommand: python app.py
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: DATA_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: botmakon-db
+          property: connectionString
+databases:
+  - name: botmakon-db
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "16"
+    ipAllowList: []
