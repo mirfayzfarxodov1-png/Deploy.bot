@@ -423,6 +423,11 @@ async def manage(m):
     if t in aliases: t=menu[aliases[t]]
     if t in ('/kod','/fayllar','/versiyalar') and step!='ai':
         return "Oldingi suhbatni /tarix orqali tanlang yoki /ai bilan boshlang.",menu
+    if t=='/zaxira':
+        if not backup_time:return 'Zaxira hali tasdiqlanmadi. Keyin qayta tekshiring.',menu
+        where='Alohida bazada' if backup_url else 'Asosiy bazaning ichida'
+        when=time.strftime('%d.%m.%Y %H:%M',time.gmtime(backup_time+18000))
+        return f'Zaxira tekshirilgan · {when} (Toshkent)\n{where}.\n\nMini App → Botlarim → Zaxira va ulanish orqali o‘z botingiz nusxasini olishingiz mumkin. /app',menu
     if t=='/app':
         pending.pop(u,None)
         return 'BotMakon Mini App orqali suhbatlar, kod va shablonlarni oching.',menu
@@ -581,7 +586,7 @@ async def install():
             username=me['username']
             print("Telegram webhook ready",flush=True)
             try:
-                commands=[('start','Bosh menyu'),('app','Mini App'),('tarix','AI suhbatlar'),('mustaqil','Mustaqil Python loyiha'),('ai','AI bilan yaratish'),('python','Python fayl va misol'),('ideas','10 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
+                commands=[('start','Bosh menyu'),('app','Mini App'),('tarix','AI suhbatlar'),('zaxira','Zaxira holati'),('mustaqil','Mustaqil Python loyiha'),('ai','AI bilan yaratish'),('python','Python fayl va misol'),('ideas','10 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
                 await api(master,'setMyCommands',commands=[dict(command=k,description=v) for k,v in commands])
             except Exception: print("Menu update failed",flush=True)
             try:
@@ -598,10 +603,15 @@ backup_time=0
 backup_url=os.getenv('BACKUP_DATABASE_URL')
 async def scheduled_backup():
     global backup_time
+    saved_generation=None
     while True:
         try:
-            backup_time=await asyncio.to_thread(recovery.save_current,dsn,backup_url)
-            await asyncio.sleep(3600)
+            generation=storage.changes
+            changed=saved_generation is not None and generation!=saved_generation
+            if not backup_time or time.time()-backup_time>=3600 or changed:
+                backup_time=await asyncio.to_thread(recovery.save_current,dsn,backup_url,changed)
+                saved_generation=generation
+            await asyncio.sleep(300)
         except Exception as exc:
             print('Backup failed:',type(exc).__name__,flush=True)
             await asyncio.sleep(300)

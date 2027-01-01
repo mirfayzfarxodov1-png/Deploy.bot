@@ -361,7 +361,24 @@ async function launch(){
 }
 bind('launch',launch)
 function empty(text,button){let a=el('article',null,'pad'),t=el('div',null,'tools');t.append(button);a.append(el('h2',text),t);return a}
+async function showBackup(){
+ const target=$('backupState')
+ target.textContent='Zaxira tekshirilmoqda…'
+ try{
+  const response=await fetch('/healthz',{cache:'no-store'})
+  if(!response.ok)throw Error()
+  const {backup}=await response.json()
+  if(!backup?.verified_at)throw Error()
+  const when=new Date(backup.verified_at*1000)
+  const ago=Date.now()-when.getTime()
+  const label=when.toLocaleString('uz-UZ',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
+  target.textContent=(backup.external?'Alohida bazadagi zaxira':'Asosiy baza ichidagi zaxira')+' · '+label+
+   (ago>86400000?' · Zaxira bir kundan eski.':'')+(backup.external?'':' · Tashqi zaxira ulanmagan.')
+ }catch{target.textContent='Zaxira hali tasdiqlanmadi.'}
+}
 function drawBots(){
+ $('backupState').hidden=!signed
+ if(signed&&opened==='mine')showBackup()
  const owned=$('owned');owned.replaceChildren()
  if(!signed)return owned.append(empty('Botlaringizni ko‘rish uchun kiring.',btn('Telegram orqali kirish',()=>login(),'primary','plane')))
  if(!bots.length)return owned.append(empty('Birinchi botingizni yarating',btn('Shablon tanlash',()=>page('gallery'),'primary')))
@@ -461,7 +478,7 @@ async function init(){
  }else try{await loadBots()}catch{drawAuth()}
  if(!user)setTimeout(async()=>{try{const r=await fetch('/studio');user=(await r.json()).username}catch{}},4000)
  await loadHistory()
- if(opened==='lab'&&innerWidth>950)$('ask').focus()
+ if(opened==='lab'&&innerWidth>950)$('ask').focus({preventScroll:true})
 }
 
 async function admin(x){

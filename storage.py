@@ -8,6 +8,7 @@ original = os.getenv("DATABASE_URL")
 target = os.getenv("NEON_DATABASE_URL")
 dsn = target or original
 db = None
+changes = 0
 
 def connect():
     global db
@@ -21,9 +22,13 @@ def connect():
     return db
 
 def q(sql, params=()):
+    global changes
     if db is None or (dsn and db.closed):
         connect()
-    return db.execute(sql.replace("?", "%s") if dsn else sql, params)
+    result=db.execute(sql.replace("?", "%s") if dsn else sql, params)
+    if result.rowcount and sql.lstrip().upper().startswith(("INSERT","UPDATE","DELETE")) and "delivery" not in sql:
+        changes+=1
+    return result
 
 @contextmanager
 def transaction():
