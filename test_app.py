@@ -1,6 +1,6 @@
 import os,unittest
 from unittest.mock import AsyncMock,patch
-os.environ.pop('DATABASE_URL',None)
+for key in ('DATABASE_URL','NEON_DATABASE_URL','BACKUP_DATABASE_URL','RECOVERY_DATABASE_URL'):os.environ.pop(key,None)
 os.environ.pop('RENDER',None)
 os.environ.pop('DATA_KEY',None)
 os.environ.update(DB_PATH=':memory:',BOT_TOKEN='')

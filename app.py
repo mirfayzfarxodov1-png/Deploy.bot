@@ -4,7 +4,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from templates import ideas, source, search, legacy
 from generator import bundle,project_files,pack
-import runtime,controls,intelligence
+import runtime,controls,intelligence,storage,recovery
 from functools import lru_cache
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -90,7 +90,6 @@ def publish(owner,b,src,identity=None):
         elif row!=(owner,): fail("Bot topilmadi.")
         v=q('SELECT coalesce(max(v),0)+1 FROM versions WHERE bot=?',(b,)).fetchone()[0]
         q('INSERT INTO versions VALUES(?,?,?)',(b,v,src))
-        q('DELETE FROM versions WHERE bot=? AND v<=?',(b,v-20))
         return v
 
 def put(b,user,key,value):
@@ -565,24 +564,42 @@ async def install():
             print("Telegram unavailable. Check BOT_TOKEN. Retrying.",flush=True)
             await asyncio.sleep(60)
 
+backup_time=0
+backup_url=os.getenv('BACKUP_DATABASE_URL')
+async def scheduled_backup():
+    global backup_time
+    while True:
+        try:
+            backup_time=await asyncio.to_thread(recovery.save_current,dsn,backup_url)
+            await asyncio.sleep(3600)
+        except Exception as exc:
+            print('Backup failed:',type(exc).__name__,flush=True)
+            await asyncio.sleep(300)
+
 @asynccontextmanager
 async def life(app):
     global client
     with runtime.workers():
         async with httpx.AsyncClient(timeout=12,trust_env=bool(master)) as client:
             job=asyncio.create_task(install()) if master else None
+            copies=asyncio.create_task(scheduled_backup()) if dsn and vault else None
             try:
                 yield
             finally:
-                if job:
-                    job.cancel()
-                    await asyncio.gather(job,return_exceptions=True)
+                tasks=[t for t in (job,copies) if t]
+                for t in tasks:t.cancel()
+                await asyncio.gather(*tasks,return_exceptions=True)
     
 app=FastAPI(lifespan=life,docs_url=None,redoc_url=None,openapi_url=None)
 
 @app.middleware('http')
 async def headers(request,call_next):
-    response=await call_next(request)
+    protected=request.method=='POST' and (request.url.path=='/api' or request.url.path.startswith('/tg/'))
+    if protected and not storage.begin_request():
+        return JSONResponse({'detail':'Baza ko‘chirilmoqda. Birozdan so‘ng takrorlang.'},status_code=503)
+    try:response=await call_next(request)
+    finally:
+        if protected:storage.end_request()
     response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
         'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
         'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; form-action 'self'"})
@@ -599,7 +616,7 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.3'}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.4','backup':{'verified_at':backup_time or None,'external':bool(backup_url)},'migrated':bool(storage.target)}
 
 app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
@@ -839,7 +856,6 @@ def restore(b,u,data):
     with transaction():
         v=q("SELECT max(v) FROM versions WHERE bot=?",(b,)).fetchone()[0]+1
         q('INSERT INTO versions VALUES(?,?,?)',(b,v,blob['src']))
-        q('DELETE FROM versions WHERE bot=? AND v<=?',(b,v-20))
         for uid,value in blob.get('states',[]):
             q("INSERT INTO conversations VALUES(?,?,?) ON CONFLICT(bot,person) DO NOTHING",(b,uid,value))
         videos=dict(blob['videos'])

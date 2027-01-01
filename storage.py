@@ -3,15 +3,16 @@ import os
 import sqlite3
 from contextlib import contextmanager
 
-dsn = os.getenv("DATABASE_URL")
+import recovery
+original = os.getenv("DATABASE_URL")
+target = os.getenv("NEON_DATABASE_URL")
+dsn = target or original
 db = None
 
 def connect():
     global db
     if dsn:
-        import psycopg
-        db = psycopg.connect(dsn, autocommit=True, connect_timeout=5,
-                             options="-c statement_timeout=5000 -c lock_timeout=2500")
+        db=recovery.open_pg(dsn)
     else:
         if os.getenv("RENDER") and not os.getenv("DB_PATH"):
             raise RuntimeError("Set DATABASE_URL on Render")
@@ -40,7 +41,16 @@ def transaction():
             raise
 
 def init():
-    connect()
+    conn=connect()
+    schema(conn)
+    if target:
+        recovery.migrate(original,conn)
+    elif dsn and q("SELECT 1 FROM bm_status WHERE name='moved'").fetchone():
+        raise RuntimeError('This database was migrated. Configure the verified target.')
+    print("Storage ready:", "Neon" if target else "PostgreSQL" if dsn else "SQLite", flush=True)
+
+def schema(conn):
+    q=conn.execute
     q("""CREATE TABLE IF NOT EXISTS bots(
         id BIGINT PRIMARY KEY, owner BIGINT NOT NULL, name TEXT NOT NULL,
         token BYTEA NOT NULL, active INT NOT NULL, cursor BIGINT DEFAULT 0)""")
@@ -55,7 +65,6 @@ def init():
     q("""CREATE TABLE IF NOT EXISTS delivery(
         bot BIGINT, event BIGINT, received BIGINT, PRIMARY KEY(bot,event))""")
     q("CREATE INDEX IF NOT EXISTS delivery_time ON delivery(received)")
-    print("Storage ready:", "PostgreSQL" if dsn else "SQLite", flush=True)
     q("""CREATE TABLE IF NOT EXISTS bot_controls(
          bot BIGINT PRIMARY KEY REFERENCES bots(id), config TEXT NOT NULL)""")
     q("""CREATE TABLE IF NOT EXISTS conversations(
@@ -66,3 +75,20 @@ def init():
         updated BIGINT NOT NULL, title BYTEA NOT NULL, body BYTEA NOT NULL,
         PRIMARY KEY(owner,tid))""")
     q("CREATE INDEX IF NOT EXISTS studio_recent ON studio_threads(owner,updated DESC)")
+
+    q("CREATE TABLE IF NOT EXISTS bm_status(name TEXT PRIMARY KEY, stamp BIGINT NOT NULL)")
+    q("CREATE TABLE IF NOT EXISTS integration_checks(name TEXT PRIMARY KEY, result TEXT)")
+    recovery.create_store(conn)
+
+def begin_request():
+    # Keep old in-flight Telegram and API writes together across a Render cutover.
+    if target or not dsn:return True
+    if not q("SELECT pg_try_advisory_lock_shared(?)",(recovery.FENCE,)).fetchone()[0]:return False
+    if q("SELECT 1 FROM bm_status WHERE name='moved'").fetchone():
+        end_request()
+        return False
+    return True
+
+def end_request():
+    if dsn and not target and db and not db.closed:
+        q("SELECT pg_advisory_unlock_shared(?)",(recovery.FENCE,))
