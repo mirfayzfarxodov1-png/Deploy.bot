@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 960" preserveAspectRatio="xMidYMid slice" fill="none">
+<defs>
+<linearGradient id="sky" x1="0" x2="1" y2="1"><stop stop-color="#dcf7ff"/><stop offset=".42" stop-color="#e3ecff"/><stop offset=".72" stop-color="#cdceff"/><stop offset="1" stop-color="#f8e8ff"/></linearGradient>
+<linearGradient id="r" x1=".2" y1="0" x2=".9" y2=".95"><stop stop-color="#ffffff"/><stop offset=".25" stop-color="#8be4fc"/><stop offset=".47" stop-color="#81aaff"/><stop offset=".8" stop-color="#b7a1ff"/><stop offset="1" stop-color="#efcfff"/></linearGradient>
+<linearGradient id="v" x1="0" y1="1" x2=".9" y2="0"><stop stop-color="#aff3fa"/><stop offset=".45" stop-color="#6e98ff"/><stop offset=".7" stop-color="#abdfff"/><stop offset=".92" stop-color="#fff"/><stop offset="1" stop-color="#e6ccff"/></linearGradient>
+<linearGradient id="p" x1="0" y1="0" x2=".9" y2="1"><stop stop-color="#fff" stop-opacity=".15"/><stop offset=".67" stop-color="#dde7ff" stop-opacity=".72"/><stop offset=".88" stop-color="#fff"/><stop offset="1" stop-color="#9498ff"/></linearGradient>
+<radialGradient id="light"><stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+</defs>
+<path fill="url(#sky)" d="M0 0h1440v960H0z"/>
+<ellipse cx="410" cy="155" rx="680" ry="590" fill="url(#light)"/>
+<path d="M-70 470Q320 965 785 303T1600 18" stroke="url(#r)" stroke-width="188" opacity=".68"/>
+<path d="M-70 462Q321 962 781 299T1600 13" stroke="url(#p)" stroke-width="179" opacity=".8"/>
+<path d="M-70 470Q310 970 790 300T1600 8" stroke="url(#v)" stroke-width="79" opacity=".44"/>
+<path d="M-37 957C164 379 547 454 844 797S1454 782 1597 370" stroke="url(#r)" stroke-width="268" opacity=".66"/>
+<path d="M-37 957C164 379 547 454 844 797S1454 782 1597 370" stroke="url(#p)" stroke-width="258" opacity=".77"/>
+<path d="M-42 956C162 346 547 454 844 797S1454 782 1597 370" stroke="url(#v)" stroke-width="93" opacity=".42"/>
+<path d="M1324 -80C1099 330 1526 355 1500 712Q1465 894 1218 977" stroke="url(#v)" stroke-width="130" opacity=".63"/>
+<path d="M1324 -80C1099 330 1526 355 1500 712Q1465 894 1218 977" stroke="url(#p)" stroke-width="127" opacity=".75"/>
+<ellipse cx="960" cy="356" rx="850" ry="520" fill="url(#light)" opacity=".87"/>
+</svg>

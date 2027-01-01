@@ -10,6 +10,8 @@ import os
 import sqlite3
 import time
 import urllib.request
+from telegram_api import Telegram
+from telegram_api.models import User
 
 RULES = {}  # generated
 DEFAULT = "Menyudan tanlang."
@@ -25,6 +27,8 @@ def call(method, **args):
     if not data.get("ok"):
         raise RuntimeError(method)
     return data["result"]
+
+telegram=Telegram(call)
 
 def start_db(path):
     global DB
@@ -42,7 +46,7 @@ STEPS={}
 def keyboard():
     labels = EXTRA_BUTTONS[:] or [k for k in RULES if k not in ("/start", "/yordam") and len(k)<=64][:20]
     labels += list(controls.ACTIONS)
-    return {"keyboard":[labels[i:i+2] for i in range(0,len(labels),2)],"resize_keyboard":True}
+    return controls.keyboard(labels)
 
 def process(msg):
     user = msg["from"]["id"]
@@ -63,13 +67,13 @@ def process(msg):
         if new is not None:
             try:
                 for channel in new['channels']:
-                    if channel not in cfg['channels'] and call("getChatMember",chat_id=channel,user_id=int(TOKEN.split(':')[0]))['status'] not in ('creator','administrator'):
+                    if channel not in cfg['channels'] and telegram.get_chat_member(chat_id=channel,user_id=int(TOKEN.split(':')[0]))['status'] not in ('creator','administrator'):
                         return 'Botni kanalga admin qiling.'
             except Exception: return 'Kanal yoki bot adminligini tekshiring.'
             run("INSERT OR REPLACE INTO preferences VALUES(1,?)",(json.dumps(new),))
             return 'Saqlandi. /admin'
     if not staff:
-        try: missing=[c for c in cfg['channels'] if not controls.member(call("getChatMember",chat_id=c,user_id=user))]
+        try: missing=[c for c in cfg['channels'] if not controls.member(telegram.get_chat_member(chat_id=c,user_id=user))]
         except Exception: return 'Obuna tekshirilmadi. /tekshir'
         if missing: return controls.join_message(missing)
     if t=='/tekshir': t='/start'
@@ -106,7 +110,7 @@ def process(msg):
         row=run("SELECT value FROM sessions WHERE id=?",(user,)).fetchone()
         state=json.loads(row[0]) if row else {}
         message,receipt=controls.confirm_request(state,t)
-        if receipt:call("sendMessage",chat_id=OWNER,text=f"So‘rov · ID {user}\n"+receipt)
+        if receipt:telegram.send_message(chat_id=OWNER,text=f"So‘rov · ID {user}\n"+receipt)
         run("INSERT OR REPLACE INTO sessions VALUES(?,?)",(user,json.dumps(state)))
         return message
     if t=="/katalog" or t.startswith("/find "):
@@ -120,7 +124,7 @@ def process(msg):
     if t=="/xabar":
         return "Bot egasiga yuborish uchun /xabar matn yozing. Ismingiz o‘rniga Telegram ID ko‘rinadi."
     if t.startswith("/xabar "):
-        call("sendMessage",chat_id=OWNER,text=f"Xabar · {user}\n"+t[7:][:1500])
+        telegram.send_message(chat_id=OWNER,text=f"Xabar · {user}\n"+t[7:][:1500])
         return "Bot egasiga yuborildi."
     if t=="/random":
         row=run("SELECT name FROM items WHERE person=0 ORDER BY random() LIMIT 1").fetchone()
@@ -133,7 +137,7 @@ def process(msg):
         t=row[0]
     row=run("SELECT val, video FROM items WHERE person=0 AND name=?",(t.casefold(),)).fetchone()
     if row and row[1]:
-        call("sendVideo",chat_id=user,video=row[1],caption=t[:60])
+        telegram.send_video(chat_id=user,video=row[1],caption=t[:60])
         return None
     if PROGRAM and not row:
         import runtime
@@ -148,16 +152,16 @@ def main():
     if not TOKEN or not OWNER:
         raise SystemExit("BOT_TOKEN va OWNER_ID ni sozlang.")
     try:
-        if call("getWebhookInfo")["url"]:
+        if telegram.get_webhook_info()["url"]:
             raise SystemExit("Webhook faol. Yangi token ishlating yoki eski hostingni uzing.")
-        print("@"+call("getMe")["username"]+" ishga tushdi.")
+        print("@"+User.from_dict(telegram.get_me()).username+" ishga tushdi.")
     except Exception:
         raise SystemExit("Token yoki internetni tekshiring.")
     start_db(os.getenv("DB_PATH","data.db"))
     while True:
         try:
             cursor=DB.execute("SELECT next_id FROM progress").fetchone()[0]
-            for item in call("getUpdates",offset=cursor,timeout=25,allowed_updates=["message"]):
+            for item in telegram.get_updates(offset=cursor,timeout=25,allowed_updates=["message"]):
                 m=item.get("message",{})
                 with DB:
                     DB.execute("UPDATE progress SET next_id=? WHERE id=1",(item["update_id"]+1,))
@@ -166,7 +170,7 @@ def main():
                     try:
                         text=process(m)
                         if text:
-                            call("sendMessage",chat_id=m["chat"]["id"],text=text,reply_markup=keyboard())
+                            telegram.send_message(chat_id=m["chat"]["id"],text=text,reply_markup=keyboard())
                     except Exception:
                         print("Xabarni qayta ishlashda xato.")
         except Exception:

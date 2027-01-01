@@ -76,3 +76,15 @@ def confirm_request(state,text):
     state['last']=receipt[:1400]
     state['cart']={}
     return 'So‘rov egasiga yetkazildi. Uning javobini kuting.',state['last']
+
+
+def keyboard(labels):
+    if not labels:return {'remove_keyboard':True}
+    buttons=[]
+    for i,label in enumerate(labels):
+        button={'text':label}
+        if label in ('/cancel','/bekor') or label.startswith(('🗑','✖')):button['style']='danger'
+        elif label.startswith(('✅','🚀','/fayllar','/tasdiq','📦')):button['style']='success'
+        elif i==0 or label in ('/tarix','💬 Suhbatlar'):button['style']='primary'
+        buttons.append(button)
+    return {'keyboard':[buttons[i:i+2] for i in range(0,len(buttons),2)],'resize_keyboard':True}

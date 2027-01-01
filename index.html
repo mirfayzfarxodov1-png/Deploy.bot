@@ -2,13 +2,13 @@
 <html lang="uz"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BotMakon — Telegram bot ustaxonasi</title>
-<meta name="theme-color" content="#17152c"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
-<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=23">
-<script defer src="/assets/icons.js?v=23"></script><script defer src="/assets/app.js?v=23"></script></head>
+<meta name="theme-color" content="#155fe0"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
+<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=30"><link rel="stylesheet" href="/assets/glass.css?v=30">
+<script defer src="/assets/icons.js?v=30"></script><script defer src="/assets/app.js?v=30"></script></head>
 <body>
 <div id="shade" hidden></div>
 <aside id="sidebar">
-<a class="brand" href="/"><img src="/assets/logo.svg" width="38" height="38" alt="">BotMakon</a>
+<a class="brand" href="/"><img src="/assets/logo.svg?v=30" width="38" height="38" alt="">BotMakon</a>
 <button class="primary wide" id="new"><i data-i="plus"></i> Yangi bot</button>
 <small>ISH MAYDONI</small>
 <nav><button data-page="lab"><i data-i="spark"></i>AI suhbat</button>
@@ -26,12 +26,12 @@
 <button id="guide"><i data-i="book"></i>Qo‘llanma</button></nav>
 <div class="spacer"></div>
 <a class="tg" id="telegram" target="_blank" rel="noopener"><i data-i="plane"></i>Telegram bot<i data-i="external"></i></a>
-<div class="foot">BotMakon <span>v2.3</span></div>
+<div class="foot">BotMakon <span>v3.0</span></div>
 </aside>
 <main>
 <header><button class="icon hamburger" id="hamburger" aria-label="Menyuni ochish"><i data-i="menu"></i></button>
 <div class="crumb"><i data-i="home"></i><i data-i="right"></i><span id="path">Ustaxona</span></div>
-<a class="brand compact" href="/"><img src="/assets/logo.svg" width="30" height="30" alt="">BotMakon</a>
+<a class="brand compact" href="/"><img src="/assets/logo.svg?v=30" width="30" height="30" alt="">BotMakon</a>
 <div class="spacer"></div><button class="icon" id="theme" aria-label="Rang rejimi" title="Rang rejimi"><i data-i="moon"></i></button><button class="border" id="auth"><i data-i="plane"></i><span>Kirish</span></button></header>
 <div class="wrap">
 <section id="lab" hidden>
@@ -45,6 +45,8 @@
 <div class="line"><small id="noticeAI"></small><button class="primary" id="sendAI" aria-label="Yuborish"><i data-i="send"></i>Yuborish</button></div></div>
 </article><article class="filespace">
 <div class="bar"><h2><i data-i="code"></i>Loyiha</h2><select aria-label="Versiya" id="revision"></select></div>
+<div id="emptyProject"><div class="stack"><i data-i="code"></i></div>
+<h3>Kod uchun ish maydoni</h3><p>AI yozgan fayllarni shu yerda oching, versiyalarni solishtiring va ZIP oling.</p><button id="pickTemplate" class="border"><i data-i="grid"></i>Shablondan boshlash</button></div>
 <div id="fileTabs"></div><textarea id="sourceAI" aria-label="Loyiha kodi" spellcheck="false" readonly placeholder="AI yaratgan kod shu yerda chiqadi."></textarea>
 <div id="diffAI" class="mini"></div>
 <div class="tools"><button id="openAI" class="primary">Ustaxonada sinash</button><button id="copyAI" class="border">Nusxalash</button><button id="saveAI" class="border">Faylni olish</button></div>
@@ -75,6 +77,7 @@
 <div id="codeBox" hidden><div class="sectionTitle"><b>reply.py</b><button id="copy" class="link"><i data-i="copy"></i>Nusxalash</button></div><div id="programNote" class="mini" hidden>Python rejimi · kod alohida muhitda ishlaydi. Uni “Tekshirish va qo‘llash” bilan sinang.</div><textarea spellcheck="false" aria-label="Python kodi" id="src" rows="18"></textarea>
 <button id="check" class="border"><i data-i="check"></i>Tekshirish va qo‘llash</button><p class="mini">64 KB gacha. reply(text) yoki reply(text, state). Har safar matn qaytaring. /reset suhbat holatini tozalaydi.</p></div>
 <button id="editAI" class="subtle wide"><i data-i="spark"></i>AI bilan tahrirlash</button>
+<p id="sdkHint">ZIP ichida Telegram API modullari ham bor. <a href="/sdk/client" target="_blank" rel="noopener">client.py ↗</a> · <a href="/sdk/models" target="_blank" rel="noopener">models.py ↗</a></p>
 <div id="errors" role="alert"></div>
 <div class="bottom"><button id="draft" class="border"><i data-i="bookmark"></i>Saqlash</button><button class="subtle" id="fromText"><i data-i="spark"></i>Tezkor menyu</button></div>
 </div>
@@ -94,6 +97,13 @@
 <footer>BotMakon · Mirfayz Farxodov</footer>
 </div>
 </main>
+<div class="dock" role="navigation" aria-label="Tezkor bo‘limlar">
+<button data-page="lab"><i data-i="spark"></i>AI</button>
+<button data-page="home"><i data-i="panels"></i>Ustaxona</button>
+<button data-page="gallery"><i data-i="grid"></i>Shablonlar</button>
+<button data-page="mine"><i data-i="bot"></i>Botlarim</button>
+<button id="dockChats"><i data-i="chat"></i>Tarix</button>
+</div>
 <dialog id="modal"><div class="bar"><h2 id="dialogTitle"></h2><button class="icon" aria-label="Yopish" id="close"><i data-i="x"></i></button></div><div id="content"></div><div id="error" role="alert"></div></dialog>
 <div id="toast" hidden role="status"></div>
 <input type="file" id="file" accept=".py" hidden>

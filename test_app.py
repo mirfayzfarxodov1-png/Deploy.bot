@@ -91,9 +91,10 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                     a.review_project(src,False)
                     self.assertIn(idea['name'],a.runtime.execute(src,'/start',{})[0])
                     with ZipFile(BytesIO(a.archive(src))) as z:
-                        self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt','controls.py','requirements.txt','runtime.py'})
+                        self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt','controls.py','requirements.txt','runtime.py','telegram_api/client.py','telegram_api/models.py','telegram_api/__init__.py','telegram_api/LICENSE.txt'})
                         self.assertEqual(src,z.read('reply.py').decode())
                         compile(z.read('bot.py'),'bot.py','exec')
+                        self.assertGreater(a.sdk_export.source_lines({n:z.read(n).decode() for n in z.namelist()}),10000)
 
     async def test_ten_flows(self):
         cases=[([0,'Atlas',2,3,'9',1],'9 qism'),([0,'sherlock',3,5,'4',4],'4/5'),
@@ -325,3 +326,62 @@ class Tests(unittest.IsolatedAsyncioTestCase):
             async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as c:
                 res=await a.intelligence.chat(c,'ha',[{'role':'user','content':'eski'}],a.template('Kino'))
                 self.assertFalse(res['code'])
+    def test_advanced_flows(self):
+        cases=[
+            (1,[0,'Atlas',7,'3',2,2,2],'Tugatdingiz'),
+            (2,[0,'sherlock',6],'Ko‘rilgan filmlar · 1'),
+            (3,[0,'1 3',6,'1 2'],'16000'),
+            (3,[8,'4000'],'Ruchka'),
+            (4,[0,'1 3',8,'4'],'26250'),
+            (5,[0,'2','15.01','12:30','Aziz',5,'16:30','Bobur'],'16:30'),
+            (6,[0,'a','c','b','a','b','c',4],'6/6'),
+            (7,[6,'20000',1,'7200 taom'],'12800'),
+            (8,[0,'Test',6,'1 Yangi',5],'Yangi'),
+            (9,[5,'kitob'],'book'),
+            (9,[2,'tree',6],'book — kitob'),
+            (10,[0,'Kitob = 310',3,'100',6,'25'],'9')]
+        with a.runtime.workers():
+            for number,steps,expected in cases:
+                item=a.ideas[number-1]
+                with self.subTest(item=item['name'],steps=steps):
+                    texts=[item['buttons'][x][0] if type(x)==int else x for x in steps]
+                    state={}
+                    for step in texts:
+                        answer,state=a.runtime.execute(item['src'],step,state)
+                    self.assertIn(expected,answer)
+    def test_sdk(self):
+        from pathlib import Path
+        import tempfile,sys
+        with tempfile.TemporaryDirectory() as tmp:
+            for name,body in a.sdk_export.sdk_files().items():
+                path=Path(tmp)/name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(body,encoding="utf-8")
+            sys.path.insert(0,tmp)
+            try:
+                from telegram_api import Telegram
+                from telegram_api.models import User, InlineKeyboardButton, InlineKeyboardMarkup
+                tg=Telegram(lambda method,**args:(method,args))
+                value=User.from_dict({'id':1,'is_bot':False,'first_name':'A'}).as_dict()
+                self.assertEqual(value['is_bot'],False)
+                markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='A',callback_data='a')]])
+                name,args=tg.send_message(chat_id=1,text='B',reply_markup=markup)
+                self.assertEqual(name,'sendMessage')
+                self.assertEqual(args['reply_markup']['inline_keyboard'][0][0]['callback_data'],'a')
+                self.assertEqual(tg.get_me(),('getMe',{}))
+            finally:sys.path.pop(0)
+    def test_trials(self):
+        src=a.ideas[5]['src']
+        self.assertEqual(a.check_flows(src,[dict(inputs=['/start'],contains='Test')]),1)
+        with self.assertRaises(ValueError):a.check_flows(src,[dict(inputs=['/start'],contains='XYZ')])
+    def test_backup_integrity(self):
+        import recovery
+        snap=recovery.snapshot(a.storage.db)
+        cipher=a.vault
+        a.publish(7,12345,a.template('Kino'),('@x','demo'))
+        self.assertNotEqual(snap,recovery.snapshot(a.storage.db))
+        data=recovery.snapshot(a.storage.db)
+        packed=cipher.encrypt(recovery.zlib.compress(recovery.encode(data)))
+        self.assertEqual(recovery.decode(packed,cipher),data)
+        from cryptography.fernet import InvalidToken
+        with self.assertRaises(InvalidToken):recovery.decode(packed,a.Fernet(a.Fernet.generate_key()))

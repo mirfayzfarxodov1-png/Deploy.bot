@@ -36,11 +36,14 @@ function page(name){
   b.classList.toggle('active',b.dataset.page===name)
   if(b.dataset.page===name)$('path').textContent=b.childNodes[1].textContent
  }
+ for(const b of all('.dock [data-page]'))b.classList.toggle('active',b.dataset.page===name)
  if(name==='gallery')gallery()
  if(name==='saved')drawDrafts()
  if(name==='mine')drawBots()
  window.scrollTo(0,0)
 }
+bind('dockChats',()=>{sidebar(true);$('recent').scrollIntoView({block:'start'})})
+bind('pickTemplate',()=>page('gallery'))
 for(let b of all('[data-page]'))b.onclick=()=>page(b.dataset.page)
 function tab(mode){
  $('workspace').classList.toggle('view',mode==='preview')
@@ -439,7 +442,7 @@ async function init(){
  for(let group of new Set(ideas.map(i=>i.group)))$('group').append(new Option(group,group))
  const id=Number(new URLSearchParams(location.search).get('idea'))
  select(ideas[id-1]||ideas[0],true)
- if(startAI){page('lab');$('ask').focus()}
+ if(startAI)page('lab')
  lock(true)
  if(mini){
   for(const brand of all('a.brand'))brand.onclick=e=>{e.preventDefault();page('home')}
@@ -458,7 +461,7 @@ async function init(){
  }else try{await loadBots()}catch{drawAuth()}
  if(!user)setTimeout(async()=>{try{const r=await fetch('/studio');user=(await r.json()).username}catch{}},4000)
  await loadHistory()
- if(opened==='lab')$('ask').focus()
+ if(opened==='lab'&&innerWidth>950)$('ask').focus()
 }
 
 async function admin(x){
@@ -491,14 +494,21 @@ function hint(){
 }
 function message(role,text,track=true){
  const row=el('div',text,'talk '+role)
- if(track)chat.push({role,content:text})
+ if(track){$('thread').querySelector('.welcome')?.remove();chat.push({role,content:text})}
  $('thread').append(row);$('thread').scrollTop=$('thread').scrollHeight
  return row
 }
 function resetLab(){
  chat.length=0;versions.length=0;versionIndex=-1
  $('thread').replaceChildren();$('revision').replaceChildren();$('ask').value=''
- message('assistant','Qanday bot kerak? Masalan, “Xarajatlarni toifalar bo‘yicha jamlaydigan bot yarat”. Keyin “Oylik hisobot ham qo‘sh” deb yozishingiz mumkin.',false)
+ const box=el('div',null,'welcome')
+ box.append(el('strong','Qanday bot yaratamiz?'),el('span','G‘oyangizni yozing yoki birini tanlab moslang.'))
+ for(const [label,prompt,icon] of [
+  ['Buyurtma va yetkazish','Pishiriqlar do‘koni uchun bot yoz. Tort turini, porsiya sonini, yetkazish vaqtini va manzilni so‘ra. Yakuniy narxni hisoblab, tasdiqdan keyin egasiga yubor.','plane'],
+  ['Kino va anime qidiruvi','Kino va anime katalogi yarat. Janr, nom va yil bo‘yicha qidiruv, baholash, sevimlilar va keyingi qismni saqlash bo‘lsin.','grid'],
+  ['Test va natijalar','Ingliz tilidan 15 savol bilan test bot yarat. Xatolarni tushuntirsin, takrorlashga bersin va eng yaxshi natijamni saqlasin.','book']
+ ])box.append(btn(label,()=>{$('ask').value=prompt;changedChat();$('ask').focus()},'border',icon))
+ $('thread').append(box)
  drawFiles();lock(false)
 }
 
@@ -516,6 +526,8 @@ function showPath(k){
 }
 function drawFiles(){
  const v=projectNow()
+ $('emptyProject').hidden=!!v
+ for(const node of [$('fileTabs'),$('sourceAI'),$('diffAI'),document.querySelector('.filespace .tools')])node.hidden=!v
  $('fileTabs').replaceChildren(...Object.keys(v?.files||{}).map(k=>btn(k,()=>{showPath(k);changedChat()},'')))
  showPath(v?.path||'')
  $('revision').hidden=!v
@@ -548,7 +560,7 @@ async function askAI(){
  if(mini&&server&&!signed)throw Error('Telegramda /app orqali Mini App’ni qayta oching.')
  if(server&&!signed)return login(askAI)
  if(!tid)throw Error('Avval suhbatni oching.')
- const full=$('purpose').value==='full',prior=projectNow(),history=chat.slice(-8),src=prior?.src||''
+ const full=$('purpose').value==='full',prior=projectNow(),history=chat.slice(-16),src=prior?.src||''
  if(prior&&prior.history)history.splice(0,history.length,...prior.history)
  changedChat(true);lock(true);$('ask').value=''
  message('user',task)
@@ -557,7 +569,7 @@ async function askAI(){
   const res=server?await api('chat',{prompt:task,history,src,full}):await deviceChat(task,history,src,full,response)
   if(sensitive(res.code||'')||sensitive(res.answer||''))throw Error('Natijada kalitga o‘xshash qiymat bor. Boshqa so‘rov yozing.')
   response.textContent=res.answer
-  const follow=[...history,{role:'user',content:task},{role:'assistant',content:res.answer}].slice(-8)
+  const follow=[...history,{role:'user',content:task},{role:'assistant',content:res.answer}].slice(-16)
   chat.push({role:'assistant',content:res.answer})
   if(!res.code||res.code.trim()===src.trim()){
    if(prior)prior.history=follow
@@ -610,6 +622,8 @@ const pendingKey=()=> 'bm:pending:'+owner
 const lastKey=()=> 'lastChat:'+owner
 const snapshot=()=>({chat,versions,versionIndex,currentPath,engine:$('engine').value,purpose:$('purpose').value,draft:$('ask').value})
 function statusChat(text,retry=false){
+ $('syncState').classList.toggle('saved',text==='Hisobga saqlandi')
+ $('syncState').classList.toggle('failed',retry)
  $('syncState').textContent=text
  $('retrySave').hidden=!retry
 }
@@ -696,6 +710,7 @@ function restoreChat(key,record){
  hint()
  if(d){
   $('ask').value=d.draft||''
+  if(d.versions.length)$('thread').querySelector('.welcome')?.remove()
   for(const m of d.chat)message(m.role,m.content)
   for(const v of d.versions){
    $('revision').append(new Option('v'+(versions.length+1),versions.length))
@@ -750,7 +765,7 @@ async function switchChat(key){
   if(!await flushChat())return
   await openRecord(key)
   $('filterChats').value='';renderChats();page('lab')
-  if(!key)$('ask').focus()
+  if(!key&&innerWidth>740)$('ask').focus()
  }finally{lock(false)}
 }
 bind('fresh',()=>switchChat(''))

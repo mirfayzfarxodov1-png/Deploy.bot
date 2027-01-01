@@ -1,4 +1,4 @@
-# BotMakon 2.3
+# BotMakon 3.0
 
 ## AI va Python
 
@@ -53,7 +53,7 @@ Python 3.12. Windows uchun Start.cmd. Boshqa tizimlarda pip install -r requireme
 
 ## AI suhbat 2.3
 
-AI suhbat paneli so‘nggi 8 xabar va tanlangan versiyaning asosiy kodini modelga beradi. Saytda Telegram orqali kirgan foydalanuvchining suhbatlari, kod versiyalari va qoralamalari bazada shifrlangan holda saqlanadi. Har bir hisobga 500 ta suhbat, har bir suhbatga 4 MB ajratilgan. Mehmon tarixi shu brauzerda saqlanadi. Telefon menyusidan Suhbatlar bo‘limini oching. Bir vaqtda ikki qurilmada tahrir bo‘lsa, alohida nusxa yaratiladi. Asosiy AI kodi reply.py yoki bot.py da. Mustaqil kod avtomatik bajarilmaydi. Telegramda /ai orqali yozing, /kod bilan ko‘ring, /fayllar bilan ZIP oling, /ulash dan keyingina token yuboring. Telegramda faol suhbat 30 daqiqadan so‘ng yopiladi. /tarix orqali davom ettiring. Server chat limiti foydalanuvchiga 5 daqiqada 6 so‘rov. Bir martalik integratsiya sinovi ikki xil bot va bitta tahrirni tekshiradi.
+AI suhbat paneli so‘nggi 16 xabar va tanlangan versiyaning asosiy kodini modelga beradi. Saytda Telegram orqali kirgan foydalanuvchining suhbatlari, kod versiyalari va qoralamalari bazada shifrlangan holda saqlanadi. Har bir hisobga 500 ta suhbat, har bir suhbatga 4 MB ajratilgan. Mehmon tarixi shu brauzerda saqlanadi. Telefon menyusidan Suhbatlar bo‘limini oching. Bir vaqtda ikki qurilmada tahrir bo‘lsa, alohida nusxa yaratiladi. Asosiy AI kodi reply.py yoki bot.py da. Mustaqil kod avtomatik bajarilmaydi. Telegramda /ai orqali yozing, /kod bilan ko‘ring, /fayllar bilan ZIP oling, /ulash dan keyingina token yuboring. Telegramda faol suhbat 30 daqiqadan so‘ng yopiladi. /tarix orqali davom ettiring. Server chat limiti foydalanuvchiga 5 daqiqada 6 so‘rov. Bir martalik integratsiya sinovi ikki xil bot va bitta tahrirni tekshiradi.
 
 
 ## Telegram va Mini App
@@ -64,3 +64,20 @@ AI suhbat paneli so‘nggi 8 xabar va tanlangan versiyaning asosiy kodini modelg
 - AI yozgan BotMakon kodi cheklangan Python muhitida tekshiriladi. Mustaqil loyihada faqat sintaksis va sozlamalar tekshiriladi. Tekshiruv muvaffaqiyatsiz bo‘lsa, limit doirasida bir marta tuzatish so‘raladi.
 - Do‘kon va Restoranda PRODUCTS, Navbatda SERVICES, Kinoda FILMS qiymatlarini almashtiring. /tasdiq egasiga so‘rovni va Telegram ID ni jo‘natadi. /bekor yuborishni bekor qiladi. Buyurtmalar avtomatik to‘lanmaydi. Navbat vaqtini xizmat egasi tasdiqlaydi.
 - Ma’lumotlarni tiklash uchun bazadan tashqari DATA_KEY ni ham shaxsiy va xavfsiz saqlang. Bepul baza muddati tugashidan oldin zaxira yarating.
+
+## BotMakon Studio 3.0
+
+10 ta shablon uchun ZIP tarkibida ikkita turdagi Python kodi bor.
+
+- reply.py aynan tanlangan botning mantiqini bajaradi. Serverda ajratilgan muhit uchun 64 KB va 410 qator chegarasi saqlanadi.
+- telegram_api ichidagi umumiy modullar Telegram obyektlarini tekshiradi va JSON so‘rovlarini tuzadi. Python modullari ZIP yaratilganda sdk_export.py yordamida yig‘iladi. 432 model va 194 metod sxemasi aiogram 3.34.0 dan olindi. Litsenziya aiogram-LICENSE.txt ichida, ZIP ichida ham mavjud. Protokolni qayta yig‘ish uchun aiogram 3.34.0 o‘rnatilgan paket papkasini python protocol_build.py ga argument qilib bering.
+- AI agent 16 ta oldingi xabar va tanlangan kod bilan ishlaydi. Berilgan sinovlarni BotMakon muhitida bajaradi va muvaffaqiyatsizlikda bir marta tuzatishga urinadi. Mustaqil Python kodi serverda bajarilmaydi. Katta loyihani joylashdan oldin tekshiring.
+
+## Ma’lumotlarni ko‘chirish va tiklash
+
+1. Render web xizmatidagi DATA_KEY qiymatini o‘zgartirmang. Alohida ishonchli parol omborida saqlang. Bu kalitsiz tokenlar va suhbatlarni o‘qish imkonsiz.
+2. Har bir ishga tushishda va xizmat faol bo‘lganda soatlik tekshiruv bor. Oxirgi nusxa bir soatdan eski bo‘lsa, UTC kuniga mos 7 ta navbatma-navbat yangilanadigan joydan biriga nusxa yoziladi. Kun ichida faqat so‘nggi nusxa qoladi. Nusxalar siqiladi, shifrlanadi va o‘qib tekshiriladi. Xizmat uxlagan vaqtda fon vazifasi ishlamaydi. /healthz dagi backup.verified_at oxirgi tekshirilgan Unix vaqtini ko‘rsatadi.
+3. Mustaqil zaxira uchun BACKUP_DATABASE_URL ni faqat zaxiraga ajratilgan boshqa PostgreSQL loyihasining TLS bilan himoyalangan bevosita ulanishiga sozlang. Bu qiymat bo‘lmasa nusxalar ayni bazada qoladi. Baza o‘chsa yoki muddati tugasa, shu nusxalar ham yo‘qoladi. Yetarlicha bo‘sh joy qoldiring.
+4. 2.4 yoki yangiroq server faol bo‘lganda, eski DATABASE_URL ni saqlab, bo‘sh Neon loyihasining bevosita TLS ulanishini NEON_DATABASE_URL sifatida qo‘shing. Yangi versiya eski so‘rovlarni kutadi, jadvallardan nusxa oladi, har satrni va shifrlangan maydonlarni qayta o‘qib solishtiradi. Boshqa ma’lumot bor manzilga ko‘chirmaydi. Handover davomida qayta yuborish so‘ralishi mumkin. Tasdiqdan so‘ng eski nusxaga yozish to‘xtaydi. Birinchi ko‘chirish tugagach yangi server ishga tushish uchun eski bazaga ulanmaydi. Eski manzil o‘zi bilan almashtirilmasin.
+5. Ko‘chirishda /healthz dagi migrated va backup.external, Render logidagi Migration verified va Encrypted snapshot verified xabarlarini tekshiring. Eski bazani avtomatik o‘chirish yo‘q.
+6. Tiklash uchun BACKUP_DATABASE_URL, DATA_KEY va bo‘sh RECOVERY_DATABASE_URL bilan python recovery.py ni ishlating. Amaldagi ma’lumotni qayta yozmaydi. Alohida tiklangan nusxani tekshirib, keyin NEON_DATABASE_URL ni o‘zgartiring.

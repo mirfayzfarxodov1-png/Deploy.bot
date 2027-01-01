@@ -32,6 +32,7 @@ pause
 def bundle(rules, src, program=False, buttons=None):
     rules = rules.copy()
     fallback = rules.pop(None)
+    # The compact source preview omits the shared SDK. portable_zip adds it at export.
     # Split before inserting user data so a replacement cannot affect its contents.
     prefix, tail = RUNNER.split("RULES = {}  # generated",1)
     tail = tail.replace('DEFAULT = "Menyudan tanlang."', "DEFAULT = "+repr(fallback),1)

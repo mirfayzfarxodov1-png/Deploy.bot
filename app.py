@@ -4,7 +4,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from templates import ideas, source, search, legacy
 from generator import bundle,project_files,pack
-import runtime,controls,intelligence,storage,recovery
+import runtime,controls,intelligence,storage,recovery,sdk_export
 from functools import lru_cache
 from collections import OrderedDict
 from contextlib import asynccontextmanager
@@ -184,7 +184,7 @@ def canonical(rules):
             body.extend(['    if text == '+js(k)+':','        return '+js(v)])
     return '\n'.join(body+['    return '+js(rules[None]),''])
 
-def archive(src):
+def preview_bundle(src):
     if is_program(src):
         validate(src)
         code,_,labels,adapted=runtime.prepare(src)
@@ -207,9 +207,16 @@ def allow(key,cap,seconds):
     if len(limits)>5000: limits.popitem(last=False)
     return n<cap
 
+def portable_zip(src,full=False):
+    files=project_files(src,full,preview_bundle)
+    if not full:files=sdk_export.include_sdk(files)
+    return pack(files)
+
+archive=portable_zip
+
 async def send_code(u,src,full=False):
     if not allow(('zip',u),8,60): fail('Bir daqiqadan so‘ng urinib ko‘ring.')
-    data=pack(project_files(src,True,archive)) if full else archive(src)
+    data=portable_zip(src,full)
     try:
         r=await client.post(f'https://api.telegram.org/bot{master}/sendDocument',
                 data={'chat_id':str(u),'caption':'Python loyihasi • Ishga tushirish tartibi README ichida.'},
@@ -236,8 +243,25 @@ menu=['✨ Bot yaratish','🚀 Serverga chiqarish','🤖 Botlarim','🌐 Saytga 
 def ideas_page(page):
     return "10 ta tayyor loyiha\n\n"+'\n'.join(f"/bot_{i['id']}  {i['name']} · {i['group']}" for i in ideas),[menu[4],'🏠 Bosh menyu']
 
+def check_flows(src,trials):
+    if not isinstance(trials,list) or not is_program(src):return 0
+    passed=0
+    for trial in trials[:3]:
+        if not isinstance(trial,dict):continue
+        steps=trial.get('inputs',[])
+        expected=trial.get('contains','')
+        if not isinstance(steps,list) or not 1<=len(steps)<=5 or not isinstance(expected,str):continue
+        if any(not isinstance(step,str) or len(step)>200 or runtime.TOKEN.search(step) for step in steps):continue
+        state={}
+        for step in steps:
+            reply,state=runtime.execute(src,step,state)
+        if expected and expected.casefold() not in reply.casefold():
+            fail('Sinov: '+str(steps)[:100]+' → kutilgan '+expected[:55]+', javob '+reply[:100])
+        passed+=1
+    return passed
+
 def review_project(src,full):
-    files=project_files(src,full,archive)
+    files=project_files(src,full,preview_bundle)
     if full:
         compile(src,'bot.py','exec')
         if 'BOT_TOKEN' not in src or 'OWNER_ID' not in src:
@@ -259,6 +283,7 @@ async def agent_turn(u,task,history,src,full):
         try:
             if len(code)>18000: fail("Kod 18000 belgidan oshdi.")
             review_project(code,full)
+            tested=0 if full else check_flows(code,result.get('trials',[]))
         except (ValueError,SyntaxError,OverflowError,RecursionError) as exc:
             if attempt or not allow('cloud',20,3600):
                 fail("Kod tekshiruvdan o‘tmadi. "+str(exc)[:140])
@@ -266,6 +291,8 @@ async def agent_turn(u,task,history,src,full):
             result=await intelligence.chat(client,"Fix the generated code. Preserve the user's requirements. Validation error: "+str(exc)[:350],extra,code[:18000],full)
             continue
         note='Sintaksis tekshirildi. Ishga tushirishdan oldin kodni ko‘rib chiqing.' if full else 'BotMakon tekshiruvidan o‘tdi.'
+        if tested:note+=f' {tested} ta suhbat sinovi o‘tdi.'
+        result.pop('trials',None)
         result['answer']+='\n\n'+('Xato tuzatildi. ' if attempt else '')+note
         return result
 
@@ -316,7 +343,7 @@ async def ai_message(u,t,step,arg):
     if re.fullmatch('/ai_([1-9]|10)',t):
         item=ideas[int(t[4:])-1]
         src=source(item)
-        files=project_files(src,False,archive)
+        files=project_files(src,False,preview_bundle)
         data=new_chat()
         turns=[dict(role='user',content=item['name']+' botini tahrirlash'),dict(role='assistant',content=item['intro'])]
         data.update(chat=turns,versionIndex=0,currentPath='reply.py',versions=[dict(src=src,path='reply.py',files=files,error='',full=False,history=turns,diff='Asl shablon')])
@@ -361,15 +388,15 @@ async def ai_message(u,t,step,arg):
         validate(src)
         pending[u]=('token',src,time.time()+300)
         return 'Endi yangi bot tokenini yuboring. /cancel',[]
-    history=prior.get('history',data['chat'][-8:])
+    history=prior.get('history',data['chat'][-16:])
     response=await agent_turn(u,t,history,src,full)
     turns=[dict(role='user',content=t),dict(role='assistant',content=response['answer'])]
     data['chat'].extend(turns)
-    follow=(history+turns)[-8:]
+    follow=(history+turns)[-16:]
     code=response['code']
     changed=bool(code and code.strip()!=src.strip())
     if changed:
-        files=project_files(code,full,archive)
+        files=project_files(code,full,preview_bundle)
         path='bot.py' if full else 'reply.py'
         data['versions'].append(dict(src=code,path=path,files=files,error='',full=full,history=follow,diff=f'{len(code.splitlines())} qator · {len(files)} ta fayl'))
         data.update(versionIndex=len(data['versions'])-1,currentPath=path)
@@ -380,6 +407,7 @@ async def ai_message(u,t,step,arg):
     if key and saved!=key:text+='\nParallel tahrir alohida nusxada saqlandi.'
     if changed:
         text+='\n\nv'+str(len(data['versions']))+' · '+', '.join(files)
+        if not full:text+='\nZIP ichida Telegram API modullari ham bor.'
         try:sent=await send_code(u,code,full)
         except ValueError:sent=False
         if not sent:text+='\nZIP uchun /fayllar ni bosing.'
@@ -393,6 +421,8 @@ async def manage(m):
     aliases={'Bot yaratish':0,'Botni serverga chiqarish':1,'Botlarim':2,'Saytga kirish':3,
              '/ideas':0,'/deploy':1,'/bots':2,'/panel':3,'/search':4,'/help':5}
     if t in aliases: t=menu[aliases[t]]
+    if t in ('/kod','/fayllar','/versiyalar') and step!='ai':
+        return "Oldingi suhbatni /tarix orqali tanlang yoki /ai bilan boshlang.",menu
     if t=='/app':
         pending.pop(u,None)
         return 'BotMakon Mini App orqali suhbatlar, kod va shablonlarni oching.',menu
@@ -460,7 +490,7 @@ async def manage(m):
             code=secrets.token_urlsafe(18)
             codes[code]=(u,time.time()+180)
             return f"{site}\nBir martalik kirish kodi (3 daqiqa)\n{code}",menu
-        return "👋 BotMakonga xush kelibsiz!\n\n📱 /app — Mini App\n💬 /tarix — suhbatlarim\n🧠 /ai — g‘oyadan bot yaratish\n/python — tayyor Python fayli\n/admin — o‘z botingizda boshqaruv\n\n/ideas — shablonlar\n/panel — saytga kirish\n/help — qo‘llanma",menu
+        return "✦  BotMakon  ·  Studio\n\nQanday bot yaratamiz? G‘oyangizni AI bilan ishlang yoki tayyor loyihadan boshlang.\n\n✨ /ai   Yangi suhbat\n📱 /app   Mini App va kod muharriri\n🗂 /tarix   Davom ettirish\n🧩 /ideas   10 ta Python loyiha\n\n/panel   Saytga kirish    ·    /help",menu
     if t in ('Anime','Kino','Do‘kon','FAQ') and step not in ('token','file'):
         pending[u]=('token',next((source(i) for i in ideas if i['name']==t),template(t)),time.time()+300)
         return "Yangi botingiz tokenini yuboring. Platforma uni boshqaradi. Bekor qilish /cancel",[]
@@ -616,7 +646,7 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.4','backup':{'verified_at':backup_time or None,'external':bool(backup_url)},'migrated':bool(storage.target)}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'3.0','backup':{'verified_at':backup_time or None,'external':bool(backup_url)},'migrated':bool(storage.target)}
 
 app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
@@ -661,6 +691,11 @@ async def mini_session(r:Request):
 async def studio():
     return {'username':username,'ideas':ideas,'cloud':bool(intelligence.KEY)}
 
+@app.get('/sdk/{module}')
+async def sdk(module:str):
+    if module not in ('client','models'):raise HTTPException(404)
+    return Response(sdk_export.sdk_files()['telegram_api/'+module+'.py'],media_type='text/plain')
+
 @app.post('/project')
 async def project_export(request:Request):
     if request.headers.get('content-type')!='application/json': raise HTTPException(415)
@@ -669,8 +704,10 @@ async def project_export(request:Request):
     src=d.get('src')
     if not isinstance(src,str) or not src.strip() or len(src.encode())>65536 or runtime.TOKEN.search(src): raise HTTPException(400,'Kod yoki maxfiy qiymatni tekshiring.')
     try:
-        files=project_files(src,d.get('full') is True,archive)
-        if d.get('zip'): return Response(pack(files),media_type='application/zip')
+        files=project_files(src,d.get('full') is True,preview_bundle)
+        if d.get('zip'):
+            if d.get('full') is not True:files=sdk_export.include_sdk(files)
+            return Response(pack(files),media_type='application/zip')
         return files
     except (ValueError,RecursionError,OverflowError) as e: raise HTTPException(400,str(e)[:200])
 
@@ -682,7 +719,7 @@ async def build(request:Request):
     try:
         src=params.get('src')
         if params.get('zip'):
-            return Response(archive(src),media_type='application/zip',
+            return Response(portable_zip(src),media_type='application/zip',
                             headers={'Content-Disposition':'attachment; filename="BotMakon.zip"'})
         if is_program(src):
             code,_,labels,adapted=runtime.prepare(src)
@@ -826,13 +863,21 @@ async def webhook(b:int,r:Request):
     except Exception:
         msg,buttons='So‘rov bajarilmadi. Qayta urinib ko‘ring.',[] if b else menu
     if msg:
-        markup={'keyboard':[buttons[i:i+2] for i in range(0,len(buttons),2)],'resize_keyboard':True} if buttons else {'remove_keyboard':True}
+        markup=controls.keyboard(buttons)
+        if not b and buttons==menu:
+            markup=controls.keyboard([menu[i] for i in (6,7,0,2,1,3,4,5)])
+            markup['input_field_placeholder']='Loyiha yoki AI suhbatni tanlang'
+        if not b and pending.get(u,('',))[0]=='ai' and not buttons:
+            links=['/kod','/versiyalar','/fayllar','/tarix'] if '/kod' in msg else ['/tarix','/yangi','/cancel']
+            markup=controls.keyboard(links)
+            markup['input_field_placeholder']='G‘oyangizni yoki o‘zgarishni yozing…'
         if not b and m.get('text')=='/app':
-            markup={'inline_keyboard':[[dict(text='BotMakonni ochish',web_app={'url':site+'/mini?ai=1'})]]}
+            markup={'inline_keyboard':[[dict(text='✦  BotMakon Studio',style='primary',web_app={'url':site+'/mini?ai=1'})]]}
         try:
             await api(tok,'sendMessage',chat_id=u,text=msg,reply_markup=markup,link_preview_options={'is_disabled':True})
             status.pop(b,None)
-        except Exception: status[b]='Xabar yuborilmadi'
+        except Exception:
+            status[b]='Xabar yuborilmadi'
     return True
 
 def backup(b,u):

@@ -22,6 +22,7 @@ def reply(text,state):
     text=text.strip()
     if text in ('/start','/yordam','/cancel','🏠 Bosh menyu','❔ Yordam'):
         state['mode']=''
+        state['receipt']=''
         return TITLE+' · '+INTRO+'\n\n'+ '  ·  '.join(BUTTONS)+'\n/start — menyu, /xabar — egasiga yozish.'
     if not text or len(text)>120:
         return '1–120 belgili matn yuboring.'
@@ -49,24 +50,54 @@ def anime(text,s,mode):
     if text==BUTTONS[5]:return 'Yuklangan qismlarni /find nom bilan izlang. /katalog orqali ro‘yxatni ko‘ring.'
     key=s.get('active','')
     if key not in titles:return 'Anime tanlash tugmasini bosing.'
-    if text==BUTTONS[2]:titles[key]+=1
+    if text==BUTTONS[6]:
+        if titles[key]<1:return 'Hali birinchi qismni belgilamagansiz.'
+        titles[key]-=1
+    elif text==BUTTONS[7]:
+        s['mode']='length'
+        return 'Serialda jami nechta qism bor?'
+    elif mode=='length':
+        if not text.isdecimal() or len(text)>5 or not 1<=int(text)<=99999 or int(text)<titles[key]:return 'Jami son ko‘rilgan qismlardan kam bo‘lmasin.'
+        lengths=s.get('lengths',{})
+        lengths[key]=int(text)
+        s['lengths']=lengths
+        s['mode']=''
+    elif text==BUTTONS[2]:
+        if titles[key]>=s.get('lengths',{}).get(key,99999):return 'Barcha qismlarni ko‘rdingiz.'
+        titles[key]+=1
     elif text==BUTTONS[3]:
         s['mode']='ep'
         return 'Oxirgi ko‘rilgan qism raqamini kiriting.'
     elif mode=='ep':
         if not text.isdecimal() or len(text)>5:return '0 dan 99999 gacha son yozing.'
+        if int(text)>s.get('lengths',{}).get(key,99999):return 'Bunday qism yo‘q.'
         titles[key]=int(text)
         s['mode']=''
     elif text==BUTTONS[4]:
         titles.pop(key)
+        if key in s.get('lengths',{}):s['lengths'].pop(key)
         return key+' ro‘yxatdan olib tashlandi.'
     else:return key+' · '+str(titles[key]+1)+'-qismni ko‘ring.'
-    return key+' · Keyingi qism '+str(titles[key]+1)
+    total=s.get('lengths',{}).get(key,0)
+    if total and titles[key]>=total:return 'Tugatdingiz · '+key+' · '+str(total)+' qism'
+    return key+' · Keyingi qism '+str(titles[key]+1)+(' · '+str(total-titles[key])+' ta qoldi' if total else '')
 
 register('Anime','Media','Har bir serial bo‘yicha qayerda to‘xtaganingizni saqlang.',
-         ['🌸 Anime tanlash','📺 Ro‘yxatim','✅ Qismni ko‘rdim','🔢 Qismni belgilash','➖ Anime olib tashlash','🎬 Qismlarni izlash'],anime)
+         ['🌸 Anime tanlash','📺 Ro‘yxatim','✅ Qismni ko‘rdim','🔢 Qismni belgilash','➖ Anime olib tashlash','🎬 Qismlarni izlash','↩ Bir qism orqaga','🎯 Jami qismlar'],anime)
 
 def movies(text,s,mode):
+    if not FILMS:return 'Filmlar ro‘yxati bo‘sh. /katalog orqali yuklangan filmlarni oching.'
+    seen=s.get('seen',[])
+    s['saved']=[i for i in s.get('saved',[]) if 0<=i<len(FILMS)]
+    if text==BUTTONS[6]:
+        if 'film' not in s or not 0<=s['film']<len(FILMS):return 'Film tanlang.'
+        if s['film'] in seen:seen.remove(s['film'])
+        else:seen.append(s['film'])
+        s['seen']=seen
+        return 'Ko‘rilgan filmlar · '+str(len(seen))
+    if text==BUTTONS[7]:
+        options=[str(i+1)+'. '+v for i,v in enumerate(FILMS) if i not in seen]
+        return '\n'.join(options) or 'Hamma filmlarni ko‘rdingiz!'
     if text==BUTTONS[0]:
         s['mode']='query'
         return 'Film nomi yoki janrini yozing. Yangi yuklanganlar uchun /find nom.'
@@ -108,11 +139,51 @@ def movies(text,s,mode):
     return '🎬 '+FILMS[n]+'\nBaho · '+s.get('stars',{}).get(str(n),'–')+'/5'
 
 register('Kino','Media','Film qidiring, baholang va sevimlilarga qo‘shing.',
-         ['🎥 Film izlash','🍿 Bugungi film','🎦 Filmlar','❤️ Tanlash yoki olib tashlash','⭐ Sevimlilar','🌟 Baho berish'],movies,
+         ['🎥 Film izlash','🍿 Bugungi film','🎦 Filmlar','❤️ Tanlash yoki olib tashlash','⭐ Sevimlilar','🌟 Baho berish','👁 Ko‘rildi yoki qaytarish','🎟 Ko‘rilmaganlar'],movies,
          FILMS=['The General · komediya · 1926','Sherlock Jr. · detektiv · 1924','A Trip to the Moon · fantastika · 1902','The Gold Rush · komediya · 1925','Metropolis · fantastika · 1927','Safety Last! · komediya · 1923'])
 
 def cart(text,s,mode):
     cart=s.get('cart',{})
+    if any(k not in [str(n+1) for n in range(len(PRODUCTS))] for k in cart):
+        s['cart']={}
+        s['receipt']=''
+        return 'Mahsulotlar o‘zgardi. Savatni qaytadan to‘ldiring.'
+    if text==BUTTONS[6]:
+        s['mode']='quantity'
+        return 'Raqam va yangi miqdorni yozing. Misol, 2 1'
+    if mode=='quantity':
+        parts=text.split()
+        if len(parts)!=2 or parts[0] not in cart or not parts[1].isdecimal() or len(parts[1])>2 or not int(parts[1]):
+            return 'Savatdagi raqam va 1–99 oralig‘idagi miqdor kerak.'
+        cart[parts[0]]=int(parts[1])
+        s['receipt']=''
+        s['mode']=''
+        text=BUTTONS[1]
+    if text==BUTTONS[7]:
+        s['mode']='search'
+        return 'Qidirish uchun nomning bir qismini yozing.'
+    if mode=='search':
+        found=[str(i+1)+'. '+p[0]+' · '+str(p[1])+' so‘m' for i,p in enumerate(PRODUCTS) if text.lower() in p[0].lower()]
+        if not found:return 'Topilmadi. Boshqa nom yozing.'
+        s['mode']='add'
+        return '\n'.join(found)+'\nRaqam va miqdorni yozing.'
+    if text==BUTTONS[8]:
+        if TITLE=='Restoran':
+            if not cart:return 'Avval taom tanlang.'
+            s['mode']='split'
+            return 'Hisobni nechta kishiga bo‘lamiz?'
+        s['mode']='cap'
+        return 'Bir mahsulot uchun eng katta narxni yozing.'
+    if mode in ('split','cap'):
+        if not text.isdecimal() or len(text)>10 or not int(text):return 'Musbat son yozing.'
+        n=int(text)
+        if mode=='split':
+            if n>100:return '100 kishigacha hisoblash mumkin.'
+            s['mode']=''
+            amount=sum([PRODUCTS[int(k)-1][1]*q for k,q in cart.items()])
+            return 'Har kishiga '+str(amount//n)+' so‘m. Qoldiq · '+str(amount%n)+' so‘m.'
+        s['mode']=''
+        return '\n'.join([str(i+1)+'. '+p[0]+' · '+str(p[1]) for i,p in enumerate(PRODUCTS) if p[1]<=n]) or 'Bu narxda topilmadi.'
     if text==BUTTONS[0] or text=='/katalog':
         s['mode']='add'
         return '\n'.join([str(i+1)+'. '+p[0]+' · '+str(p[1])+' so‘m' for i,p in enumerate(PRODUCTS)])+'\nRaqam va miqdorni kiriting. Masalan, 2 3'
@@ -163,10 +234,10 @@ def cart(text,s,mode):
     return summary+'\nRasmiylashtirish uchun '+BUTTONS[4]+' ni bosing.'
 
 register('Do‘kon','Savdo','Mahsulot tanlang, savatni tahrirlang va yetkazishni so‘rang.',
-         ['🛍 Mahsulotlar','🛒 Savatim','➖ Olib tashlash','🧹 Savatni bo‘shatish','📦 Buyurtma berish','🧾 Oxirgi buyurtma'],cart,
+         ['🛍 Mahsulotlar','🛒 Savatim','➖ Olib tashlash','🧹 Savatni bo‘shatish','📦 Buyurtma berish','🧾 Oxirgi buyurtma','✏️ Sonini o‘zgartirish','🔍 Nom bo‘yicha','💵 Narx chegarasi'],cart,
          PRODUCTS=[['Daftar',8000],['Ruchka',3000],['Albom',16000],['Qalam to‘plami',20000],['Ryukzak',150000]],DETAILS='Ism, aloqa va yetkazish manzilini bitta xabarda yozing.')
 register('Restoran','Taom','Taomlar sonini belgilang, olib ketish yoki yetkazish uchun buyurtma bering.',
-         ['🍽 Taomlar','🥡 Buyurtmam','➖ Taomni chiqarish','🧹 Tozalash','🚚 Rasmiylashtirish','🧾 Oxirgi buyurtma'],cart,
+         ['🍽 Taomlar','🥡 Buyurtmam','➖ Taomni chiqarish','🧹 Tozalash','🚚 Rasmiylashtirish','🧾 Oxirgi buyurtma','✏️ Sonini o‘zgartirish','🔍 Taom topish','🧮 Hisobni bo‘lish'],cart,
          PRODUCTS=[['Osh',35000],['Manti',28000],['Somsa',9000],['Non',4000],['Choy',6000],['Salat',12000]],DETAILS='Olib ketish vaqti yoki yetkazish manzilini, ism va aloqani yozing.')
 
 def booking(text,s,mode):
@@ -174,7 +245,15 @@ def booking(text,s,mode):
         s['mode']='service'
         s['receipt']=''
         return '\n'.join([str(i+1)+'. '+v for i,v in enumerate(SERVICES)])+'\nXizmat raqamini tanlang.'
-    if text==BUTTONS[1]:return s.get('receipt','Hozircha so‘rov yo‘q. Xizmatni tanlang.')
+    if text==BUTTONS[1]:return s.get('receipt') or 'Hozircha so‘rov yo‘q. Xizmatni tanlang.'
+    if text in BUTTONS[4:6]:
+        if not s.get('service'):return 'Avval xizmat tanlang.'
+        s['receipt']=''
+        if text==BUTTONS[4] or not s.get('date'):
+            s['mode']='date'
+            return 'Yangi kun va oyni kiriting. Masalan, 02.12'
+        s['mode']='time'
+        return 'Yangi vaqtni yuboring. Masalan, 13:30'
     if text==BUTTONS[2]:return s.get('last','Hali so‘rov yuborilmadi.')
     if text==BUTTONS[3]:
         s['receipt']=''
@@ -205,10 +284,14 @@ def booking(text,s,mode):
     return 'Xizmatni tanlang.'
 
 register('Navbat','Xizmat','Sartaroshga yozilish uchun sana va vaqt so‘rovini yuboring.',
-         ['💈 Xizmatlar','📆 Qoralama','📨 So‘nggi so‘rov','✖ Qoralamani bekor qilish'],booking,
+         ['💈 Xizmatlar','📆 Qoralama','📨 So‘nggi so‘rov','✖ Qoralamani bekor qilish','🗓 Sanani almashtirish','🕒 Vaqtni almashtirish'],booking,
          SERVICES=['Soch olish · 30 daqiqa','Soqol tekislash · 20 daqiqa','Soch va soqol · 50 daqiqa'])
 
 def quiz(text,s,mode):
+    if text==BUTTONS[4]:
+        return 'Oxirgi natijalar · '+(', '.join([str(x)+'/'+str(len(TEST)) for x in s.get('results',[])]) or 'hali yo‘q')
+    if text==BUTTONS[5]:
+        return 'Javoblar · '+str(max(0,s.get('pos',0)))+' / '+str(len(TEST))+' · To‘g‘ri · '+str(s.get('score',0))
     if text==BUTTONS[0]:
         s['pos']=0
         s['score']=0
@@ -231,16 +314,28 @@ def quiz(text,s,mode):
         s['pos']=pos
     if pos==len(TEST):
         s['best']=max(s.get('best',0),s['score'])
+        s['results']=(s.get('results',[])+[s['score']])[-10:]
         return prefix+'Natija · '+str(s['score'])+'/'+str(len(TEST))
     q,answers,right=TEST[pos]
     return prefix+str(pos+1)+'. '+q+'\n'+'\n'.join(['ABC'[i]+') '+answers[i] for i in range(3)])
 
 register('Test','Ta’lim','A, B yoki C deb javob bering. Xatolar va rekord saqlanadi.',
-         ['🏁 Testni boshlash','🏆 Rekord','📋 Xatolarim','▶ Davom etish'],quiz,
+         ['🏁 Testni boshlash','🏆 Rekord','📋 Xatolarim','▶ Davom etish','📈 Urinishlar','📊 Joriy hisob'],quiz,
          TEST=[['12 × 8',['96','86','108'],'A'],['144 ning kvadrat ildizi',['14','11','12'],'C'],['2 soat necha daqiqa?',['100','120','180'],'B'],['80 ning 25 foizi',['20','25','40'],'A'],['9² − 1',['79','80','81'],'B'],['Uchburchak ichki burchaklari yig‘indisi',['90°','360°','180°'],'C']])
 
 def budget(text,s,mode):
     rows=s.get('rows',[])
+    if text==BUTTONS[6]:
+        s['mode']='limit'
+        return 'Davr uchun xarajat chegarasini so‘mda yozing.'
+    if mode=='limit':
+        if not text.isdecimal() or len(text)>12 or not int(text):return 'Musbat summa yozing.'
+        s['limit']=int(text)
+        s['mode']=''
+    if text==BUTTONS[7]:
+        costs=[-r[0] for r in rows if r[0]<0]
+        if not costs:return 'Chiqim yo‘q.'
+        return 'O‘rtacha xarajat · '+str(sum(costs)//len(costs))+' so‘m. Eng katta · '+str(max(costs))
     if text in BUTTONS[:2]:
         s['mode']='in' if text==BUTTONS[0] else 'out'
         return 'So‘m va toifani yozing. Masalan, 25000 transport'
@@ -263,13 +358,23 @@ def budget(text,s,mode):
         s['mode']=''
     inc=sum([r[0] for r in rows if r[0]>0])
     out=-sum([r[0] for r in rows if r[0]<0])
-    return 'Kirim · '+str(inc)+'\nChiqim · '+str(out)+'\nQoldiq · '+str(inc-out)+' so‘m'
+    return 'Kirim · '+str(inc)+'\nChiqim · '+str(out)+'\nQoldiq · '+str(inc-out)+' so‘m'+('\nLimitdan qolgan · '+str(s['limit']-out) if 'limit' in s else '')
 
 register('Budjet','Hisob','Kirim va chiqimlarni toifalar bo‘yicha kuzating.',
-         ['🟢 Kirim','🔴 Chiqim','💰 Balans','🧾 Tarix','↩ Oxirgisini qaytarish','📊 Toifalar'],budget)
+         ['🟢 Kirim','🔴 Chiqim','💰 Balans','🧾 Tarix','↩ Oxirgisini qaytarish','📊 Toifalar','🎯 Chiqim chegarasi','📊 O‘rtacha chiqim'],budget)
 
 def tasks(text,s,mode):
     rows=s.get('tasks',[])
+    if text==BUTTONS[5]:
+        return '\n'.join([str(i+1)+'. '+r[0] for i,r in enumerate(rows) if not r[1]]) or 'Bajarilmagan vazifa yo‘q.'
+    if text==BUTTONS[6]:
+        s['mode']='rename'
+        return 'Vazifa raqami va yangi nomini yozing. Masalan, 1 Kitob o‘qish'
+    if mode=='rename':
+        parts=text.split()
+        if len(parts)<2 or not parts[0].isdecimal() or len(parts[0])>2 or not 1<=int(parts[0])<=len(rows) or len(text)>48:return 'Ro‘yxatdagi raqam va qisqa nomni kiriting.'
+        rows[int(parts[0])-1][0]=' '.join(parts[1:])
+        s['mode']=''
     if text==BUTTONS[0]:
         s['mode']='add'
         return 'Vazifani yozing. Muhim bo‘lsa boshiga ! qo‘ying.'
@@ -292,7 +397,7 @@ def tasks(text,s,mode):
     return 'Bajarildi · '+str(done)+'/'+str(len(rows))+'\n'+('\n'.join(lines) or 'Ro‘yxat bo‘sh.')
 
 register('Vazifalar','Reja','Reja tuzing, muhim ishlarni ajrating va natijani belgilang.',
-         ['➕ Vazifa','🗓 Barcha ishlar','✅ Holatini o‘zgartirish','➖ O‘chirish','❗ Muhimlari'],tasks)
+         ['➕ Vazifa','🗓 Barcha ishlar','✅ Holatini o‘zgartirish','➖ O‘chirish','❗ Muhimlari','📝 Qolgan ishlar','✏️ Nomni o‘zgartirish'],tasks)
 
 def dictionary(text,s,mode):
     words=s.get('words',WORDS)
@@ -320,9 +425,22 @@ def dictionary(text,s,mode):
         s['mode']=''
         return 'Saqlandi.'
     if not words:return 'Avval so‘z qo‘shing.'
+    if text==BUTTONS[5]:
+        s['mode']='reverse'
+        return 'O‘zbekcha so‘zni yozing.'
+    if mode=='reverse':
+        keys=[k for k,v in words.items() if v.lower()==text.lower()]
+        s['mode']=''
+        return ', '.join(keys) or 'Tarjima topilmadi.'
+    if text==BUTTONS[6]:
+        return '\n'.join([key+' — '+words[key] for key in s.get('missed',[]) if key in words]) or 'Takrorlash uchun so‘z yo‘q.'
     if mode=='answer':
         right=words[s['key']]
         ok=text.lower()==right
+        missed=s.get('missed',[])
+        if s['key'] in missed:missed.remove(s['key'])
+        if not ok:missed.append(s['key'])
+        s['missed']=missed[-12:]
         s['total']=s.get('total',0)+1
         s['ok']=s.get('ok',0)+(1 if ok else 0)
         s['mode']=''
@@ -336,7 +454,7 @@ def dictionary(text,s,mode):
     return words.get(text.lower(),'So‘z topilmadi.')
 
 register('Lug‘at','Ta’lim','So‘zlar qo‘shing, tarjima qiling va yodlash mashqini bajaring.',
-         ['📝 So‘z qo‘shish','📖 So‘zlar','🧠 Mashq','📈 Natijam','➖ So‘zni o‘chirish'],dictionary,
+         ['📝 So‘z qo‘shish','📖 So‘zlar','🧠 Mashq','📈 Natijam','➖ So‘zni o‘chirish','🔄 Teskari tarjima','🧩 Xato so‘zlar'],dictionary,
          WORDS={'book':'kitob','road':'yo‘l','tree':'daraxt','light':'yorug‘lik','friend':'do‘st'})
 
 def reader(text,s,mode):
@@ -366,6 +484,15 @@ def reader(text,s,mode):
         s['mode']=''
     key=s.get('book','')
     if key not in books:return 'Avval kitob tanlang.'
+    if text==BUTTONS[6]:
+        s['mode']='goal'
+        return 'Bir kunda necha bet o‘qimoqchisiz?'
+    if mode=='goal':
+        if not text.isdecimal() or len(text)>4 or not int(text):return '1 dan 9999 gacha yozing.'
+        s['daily']=int(text)
+        s['mode']=''
+    if text==BUTTONS[7]:
+        return '\n'.join([k for k,v in books.items() if v[0]==v[1]]) or 'Hali kitob tugatilmadi.'
     if text==BUTTONS[5]:
         books.pop(key)
         return 'Kitob javondan olindi.'
@@ -377,10 +504,10 @@ def reader(text,s,mode):
         books[key][0]=int(text)
         s['mode']=''
     page,total=books[key]
-    return key+' · '+str(page*100//total)+'%\nQolgan bet · '+str(total-page)
+    return key+' · '+str(page*100//total)+'%\nQolgan bet · '+str(total-page)+('\nQolgan kun · '+str((total-page+s['daily']-1)//s['daily']) if s.get('daily') else '')
 
 register('Kitobxon','Mutolaa','Kitob javonini yuriting va o‘qish foizini hisoblang.',
-         ['📘 Kitob qo‘shish','📚 Javon','📖 Kitob tanlash','🔖 Betni saqlash','📊 Hisobot','➖ Javondan olish'],reader)
+         ['📘 Kitob qo‘shish','📚 Javon','📖 Kitob tanlash','🔖 Betni saqlash','📊 Hisobot','➖ Javondan olish','🎯 Kunlik reja','🏆 Tugallanganlar'],reader)
 
 # Preserve old keyboards when users upgrade the service.
 legacy={}
