@@ -1,4 +1,4 @@
-# BotMakon 2.0
+# BotMakon 2.3
 
 ## AI va Python
 
@@ -15,7 +15,7 @@ O‘zbekcha Telegram bot yaratish xizmati va veb-ustaxona. Bir FastAPI web servi
 
 ## Ustaxona
 
-- Kirishsiz shablon tanlang, tugma va salomlashuvni tahrirlang, brauzerda sinang. Shaxsiy qoralamalar shu brauzerda saqlanadi. Maxfiy qiymatlarni yozmang.
+- 10 ta shablondan birini tanlang, Python kodini tahrirlang va brauzerda sinang. Shaxsiy qoralamalar shu brauzerda saqlanadi. Maxfiy qiymatlarni yozmang.
 - Matndan yaratishda birinchi qatorga shablon nomini, keyingi qatorlarga Salom: matn va Tugma = Javob yozing. Bu aniq qoidalarga asoslangan generator.
 - Kodni olish orqali mustaqil Python loyihasi yoki faqat reply.py ni oling. ZIP dagi dastur SQLite va Telegram polling bilan ishlaydi. Unga alohida bot tokeni va OWNER_ID kerak. Asosiy platforma serveridagi yozuvlar ZIP ichiga kirmaydi.
 - Telegramda /ideas, /find anime, /sahifa_2, /bot_1, /yarat_1, /kod_1, /id, /bots, /panel va /help ishlaydi.
@@ -51,6 +51,16 @@ Bu sinov xizmati. Ommaviy foydalanishdan avval alohida moderatsiya, tarmoq bo‘
 
 Python 3.12. Windows uchun Start.cmd. Boshqa tizimlarda pip install -r requirements.txt, so‘ng python app.py. Tokensiz http://127.0.0.1:8000 manzilida muharrir ishlaydi. Sinovlar python -m unittest -v orqali alohida xotiradagi SQLite bilan ishlaydi. Telegram testlari taqlid qilingan. Jonli webhook uchun HTTPS PUBLIC_URL, 32 belgidan uzun tasodifiy DATA_KEY, BOT_TOKEN va doimiy DATABASE_URL kerak. Bitta worker ishlating.
 
-## AI suhbat 2.2
+## AI suhbat 2.3
 
-AI suhbat paneli so‘nggi 8 xabar va tanlangan versiyaning asosiy kodini modelga beradi. Saytda Telegram orqali kirgan foydalanuvchining suhbatlari, kod versiyalari va qoralamalari bazada shifrlangan holda saqlanadi. Har bir hisobga 500 ta suhbat, har bir suhbatga 4 MB ajratilgan. Mehmon tarixi shu brauzerda saqlanadi. Telefon menyusidan Suhbatlar bo‘limini oching. Bir vaqtda ikki qurilmada tahrir bo‘lsa, alohida nusxa yaratiladi. Asosiy AI kodi reply.py yoki bot.py da. Mustaqil kod avtomatik bajarilmaydi. Telegramda /ai orqali yozing, /kod bilan ko‘ring, /fayllar bilan ZIP oling, /ulash dan keyingina token yuboring. Telegramdagi suhbat 30 daqiqa faoliyatsizlikdan keyin tugaydi. Server chat limiti foydalanuvchiga 5 daqiqada 6 so‘rov. Bir martalik integratsiya sinovi ikki xil bot va bitta tahrirni tekshiradi.
+AI suhbat paneli so‘nggi 8 xabar va tanlangan versiyaning asosiy kodini modelga beradi. Saytda Telegram orqali kirgan foydalanuvchining suhbatlari, kod versiyalari va qoralamalari bazada shifrlangan holda saqlanadi. Har bir hisobga 500 ta suhbat, har bir suhbatga 4 MB ajratilgan. Mehmon tarixi shu brauzerda saqlanadi. Telefon menyusidan Suhbatlar bo‘limini oching. Bir vaqtda ikki qurilmada tahrir bo‘lsa, alohida nusxa yaratiladi. Asosiy AI kodi reply.py yoki bot.py da. Mustaqil kod avtomatik bajarilmaydi. Telegramda /ai orqali yozing, /kod bilan ko‘ring, /fayllar bilan ZIP oling, /ulash dan keyingina token yuboring. Telegramda faol suhbat 30 daqiqadan so‘ng yopiladi. /tarix orqali davom ettiring. Server chat limiti foydalanuvchiga 5 daqiqada 6 so‘rov. Bir martalik integratsiya sinovi ikki xil bot va bitta tahrirni tekshiradi.
+
+
+## Telegram va Mini App
+
+- /app yoki BotMakon menyu tugmasi Mini App’ni ochadi. Telegramdan kelgan imzo va auth_date serverda tekshiriladi. Oddiy saytda /panel bilan kiring.
+- /ideas ro‘yxatidan /bot_3 ni tanlab /ai_3 bilan tahrirlang. /ai yangi suhbat boshlaydi. /mustaqil orqali alohida Python bot buyurtma qiling. /versiyalar, /v_1, /kod va /fayllar tanlangan versiya bilan ishlaydi.
+- Telegram va sayt bir hisobning umumiy suhbatlarini ochadi. Suhbat nusxasini olish tugmasi xabarlar va kodlarni JSON fayliga yozadi. Uni shaxsiy saqlang. Fayldan tiklash yangi nusxa ochadi. ZIP faqat loyihani saqlaydi.
+- AI yozgan BotMakon kodi cheklangan Python muhitida tekshiriladi. Mustaqil loyihada faqat sintaksis va sozlamalar tekshiriladi. Tekshiruv muvaffaqiyatsiz bo‘lsa, limit doirasida bir marta tuzatish so‘raladi.
+- Do‘kon va Restoranda PRODUCTS, Navbatda SERVICES, Kinoda FILMS qiymatlarini almashtiring. /tasdiq egasiga so‘rovni va Telegram ID ni jo‘natadi. /bekor yuborishni bekor qiladi. Buyurtmalar avtomatik to‘lanmaydi. Navbat vaqtini xizmat egasi tasdiqlaydi.
+- Ma’lumotlarni tiklash uchun bazadan tashqari DATA_KEY ni ham shaxsiy va xavfsiz saqlang. Bepul baza muddati tugashidan oldin zaxira yarating.

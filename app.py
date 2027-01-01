@@ -188,8 +188,8 @@ def canonical(rules):
 def archive(src):
     if is_program(src):
         validate(src)
-        code,_,labels,_=runtime.prepare(src)
-        return bundle({None:""},code,program=True,buttons=labels)
+        code,_,labels,adapted=runtime.prepare(src)
+        return bundle({None:""},code if adapted else src,program=True,buttons=labels)
     rules=check(src)
     clean=canonical(rules)
     check(clean)
@@ -208,12 +208,12 @@ def allow(key,cap,seconds):
     if len(limits)>5000: limits.popitem(last=False)
     return n<cap
 
-async def send_code(u,src):
+async def send_code(u,src,full=False):
     if not allow(('zip',u),8,60): fail('Bir daqiqadan so‘ng urinib ko‘ring.')
-    data=archive(src)
+    data=pack(project_files(src,True,archive)) if full else archive(src)
     try:
         r=await client.post(f'https://api.telegram.org/bot{master}/sendDocument',
-                data={'chat_id':str(u),'caption':'Python loyihasi • Ishga tushirish tartibi README.txt ichida.'},
+                data={'chat_id':str(u),'caption':'Python loyihasi • Ishga tushirish tartibi README ichida.'},
                 files={'document':('BotMakon.zip',data,'application/zip')})
         return r.json().get('ok',False)
     except Exception:
@@ -233,14 +233,159 @@ async def identify(tok):
     if str(me['id'])==master.split(':')[0]: fail("Bosh botni ulab bo‘lmaydi.")
     if (await api(tok,'getWebhookInfo'))['url'] not in ('',hook_url(me['id'])): fail("Avval mavjud webhookni o‘chiring.")
     return me['id'],('@'+me['username'],tok)
-menu=['✨ Bot yaratish','🚀 Serverga chiqarish','🤖 Botlarim','🌐 Saytga kirish','🔍 Shablon izlash','📖 Yordam','🧠 AI bilan yaratish']
+menu=['✨ Bot yaratish','🚀 Serverga chiqarish','🤖 Botlarim','🌐 Saytga kirish','🔍 Shablon izlash','📖 Yordam','🧠 AI bilan yaratish','💬 Suhbatlar']
 def ideas_page(page):
-    page=max(1,min(10,page))
-    rows=ideas[(page-1)*10:page*10]
-    text=[f"✦ {rows[0]['group']}   ·   {page}/10",""]
-    text+= [f"/bot_{i['id']}  {i['name']}" for i in rows]
-    text+=["", "   ".join(f"/sahifa_{j}" for j in (page-1,page+1) if 1<=j<=10)]
-    return '\n'.join(text),['🔍 Shablon izlash','🏠 Bosh menyu']
+    return "10 ta tayyor loyiha\n\n"+'\n'.join(f"/bot_{i['id']}  {i['name']} · {i['group']}" for i in ideas),[menu[4],'🏠 Bosh menyu']
+
+def review_project(src,full):
+    files=project_files(src,full,archive)
+    if full:
+        compile(src,'bot.py','exec')
+        if 'BOT_TOKEN' not in src or 'OWNER_ID' not in src:
+            fail('BOT_TOKEN va OWNER_ID muhit sozlamalari kerak.')
+    elif is_program(src):
+        _,state=runtime.execute(src,'/start',{})
+        for label in runtime.prepare(src)[2][:12]:
+            runtime.execute(src,label,state)
+    return files
+
+async def agent_turn(u,task,history,src,full):
+    if not allow(('ai',u),6,300) or not allow('cloud',20,3600): fail("Bepul AI limiti tugadi. Biroz kuting.")
+    result=await intelligence.chat(client,task,history,src,full)
+    for attempt in range(2):
+        code=result['code']
+        if not code:
+            if attempt: fail("AI kodni tuzata olmadi. Avvalgi versiya saqlandi.")
+            return result
+        try:
+            if len(code)>18000: fail("Kod 18000 belgidan oshdi.")
+            review_project(code,full)
+        except (ValueError,SyntaxError,OverflowError,RecursionError) as exc:
+            if attempt or not allow('cloud',20,3600):
+                fail("Kod tekshiruvdan o‘tmadi. "+str(exc)[:140])
+            extra=history[-6:]+[dict(role='user',content=task),dict(role='assistant',content=result['answer'])]
+            result=await intelligence.chat(client,"Fix the generated code. Preserve the user's requirements. Validation error: "+str(exc)[:350],extra,code[:18000],full)
+            continue
+        note='Sintaksis tekshirildi. Ishga tushirishdan oldin kodni ko‘rib chiqing.' if full else 'BotMakon tekshiruvidan o‘tdi.'
+        result['answer']+='\n\n'+('Xato tuzatildi. ' if attempt else '')+note
+        return result
+
+def new_chat(full=False):
+    return dict(chat=[],versions=[],versionIndex=-1,currentPath='',engine='cloud',purpose='full' if full else 'host',draft='')
+
+def history_page(u,page):
+    rows=studio_threads(u,dict(op='threads'))['items']
+    if not rows: return "Hozircha suhbat yo‘q. /ai orqali boshlang.",menu
+    page=max(1,min(page,(len(rows)+7)//8))
+    lines=['💬 Suhbatlaringiz','']
+    for item in rows[(page-1)*8:page*8]:
+        lines.append(item['title']+'\n/davom_'+item['key'].replace('-','')+'\n')
+    if page>1: lines.append('/tarix_'+str(page-1)+'  ←')
+    if page*8<len(rows): lines.append('/tarix_'+str(page+1)+'  →')
+    return '\n'.join(lines),menu
+
+def conversation(u,key):
+    if not key:return dict(rev=0,data=new_chat())
+    try:return studio_threads(u,dict(op='thread',uid=str(u),key=key))
+    except HTTPException:fail('Suhbat topilmadi. /tarix')
+
+def persist_turn(u,key,record):
+    key=key or secrets.token_hex(16)
+    try:studio_threads(u,dict(op='saveThread',uid=str(u),key=key,**record))
+    except HTTPException as e:
+        if e.status_code!=409:fail("Suhbatni saqlab bo‘lmadi.")
+        return persist_turn(u,None,dict(rev=0,data=record['data']))
+    return key
+
+def active_version(data):
+    i=data.get('versionIndex',-1)
+    if type(i)==int and 0<=i<len(data['versions']):return data['versions'][i]
+    return {}
+
+async def ai_message(u,t,step,arg):
+    if t=='/tarix' or t==menu[7] or re.fullmatch('/tarix_[0-9]{1,2}',t):
+        pending.pop(u,None)
+        return history_page(u,int(t[7:]) if t.startswith('/tarix_') else 1)
+    if re.fullmatch(r'/davom_[a-f0-9]{32}',t):
+        key=next((i['key'] for i in studio_threads(u,dict(op='threads'))['items'] if i['key'].replace('-','')==t[7:]),None)
+        if not key:fail('Suhbat topilmadi. /tarix')
+        data=conversation(u,key)['data']
+        pending[u]=('ai',dict(key=key),time.time()+1800)
+        last='\n'.join(('Siz' if m['role']=='user' else 'AI')+' · '+m['content'][:480] for m in data['chat'][-4:])
+        if data.get('draft'):last+='\nQoralama · '+data['draft'][:320]
+        return last+'\n\nDavom etish uchun yozing. Xabar va kod Groq’ga yuboriladi. Token yozmang.\n/kod · /versiyalar · /fayllar · /tarix',[]
+    if re.fullmatch('/ai_([1-9]|10)',t):
+        item=ideas[int(t[4:])-1]
+        src=source(item)
+        files=project_files(src,False,archive)
+        data=new_chat()
+        turns=[dict(role='user',content=item['name']+' botini tahrirlash'),dict(role='assistant',content=item['intro'])]
+        data.update(chat=turns,versionIndex=0,currentPath='reply.py',versions=[dict(src=src,path='reply.py',files=files,error='',full=False,history=turns,diff='Asl shablon')])
+        key=persist_turn(u,None,dict(rev=0,data=data))
+        pending[u]=('ai',dict(key=key),time.time()+1800)
+        return item['name']+' · v1 saqlandi. Nimasini o‘zgartiramiz? Xabar va kod Groq’ga yuboriladi. Token yozmang.\n/kod · /fayllar · /tarix',[]
+    if t in ('/ai','/yangi','/mustaqil',menu[6]) or t.startswith('/ai '):
+        if not intelligence.KEY:return "Qurilmada AI bilan ishlash uchun "+site+"/?ai=1",menu
+        step,arg='ai',dict(key='',full=t=='/mustaqil')
+        pending[u]=(step,arg,time.time()+1800)
+        if not t.startswith('/ai '):
+            return ('Mustaqil Python loyiha' if arg['full'] else 'BotMakon uchun yangi bot')+'\nG‘oyangizni yozing. Men kodni yozaman, tekshiraman va tahrirlaringizni saqlayman. Suhbat va kod Groq’ga yuboriladi. Token yozmang.\n/tarix · /mustaqil · /cancel',[]
+        t=t[4:].strip()
+    if step!='ai' or not t or t in menu or t=='🏠 Bosh menyu':return
+    if t.startswith('/') and not re.fullmatch('/(kod|fayllar|ulash|versiyalar|v_[0-9]{1,4}|qism_[0-9]{1,3})',t):return
+    key=arg['key']
+    record=conversation(u,key)
+    data=record['data']
+    if not key and arg.get('full'):data['purpose']='full'
+    full=data.get('purpose')=='full'
+    prior=active_version(data)
+    src=prior.get('src','')
+    if t.startswith('/'):
+        if not src:return 'Hali kod yo‘q. Bot vazifasini yozing.',[]
+        if t=='/versiyalar':
+            return '\n'.join(f"/v_{i+1}  {v.get('diff','')[:80]}" for i,v in enumerate(data['versions']))[-3500:],[]
+        if t.startswith('/v_'):
+            i=int(t[3:])-1
+            if not 0<=i<len(data['versions']):fail("Bunday versiya yo‘q.")
+            data.update(versionIndex=i,currentPath=data['versions'][i].get('path',''))
+            arg['key']=persist_turn(u,key,record)
+            return f"v{i+1} tanlandi. /kod yoki o‘zgartirishni yozing.",[]
+        if t=='/kod' or t.startswith('/qism_'):
+            n=1 if t=='/kod' else int(t[6:])
+            part=src[(n-1)*1800:n*1800]
+            if n<1 or not part:fail('Bunday qism yo‘q.')
+            return part+(f'\n\n/qism_{n+1} — davomi' if n*1800<len(src) else '\n\n/fayllar — ZIP'),[]
+        if t=='/fayllar':
+            if await send_code(u,src,full):return None,[]
+            return 'ZIP yuborilmadi. Mini App orqali yuklab oling.',[]
+        if full:return 'Mustaqil Python loyiha. /fayllar bilan oling va README.md ni oching.',[]
+        validate(src)
+        pending[u]=('token',src,time.time()+300)
+        return 'Endi yangi bot tokenini yuboring. /cancel',[]
+    history=prior.get('history',data['chat'][-8:])
+    response=await agent_turn(u,t,history,src,full)
+    turns=[dict(role='user',content=t),dict(role='assistant',content=response['answer'])]
+    data['chat'].extend(turns)
+    follow=(history+turns)[-8:]
+    code=response['code']
+    changed=bool(code and code.strip()!=src.strip())
+    if changed:
+        files=project_files(code,full,archive)
+        path='bot.py' if full else 'reply.py'
+        data['versions'].append(dict(src=code,path=path,files=files,error='',full=full,history=follow,diff=f'{len(code.splitlines())} qator · {len(files)} ta fayl'))
+        data.update(versionIndex=len(data['versions'])-1,currentPath=path)
+    elif prior:prior['history']=follow
+    saved=persist_turn(u,key,record)
+    if pending.get(u,('',None))[1] is arg:pending[u]=('ai',dict(key=saved),time.time()+1800)
+    text=response['answer']
+    if key and saved!=key:text+='\nParallel tahrir alohida nusxada saqlandi.'
+    if changed:
+        text+='\n\nv'+str(len(data['versions']))+' · '+', '.join(files)
+        try:sent=await send_code(u,code,full)
+        except ValueError:sent=False
+        if not sent:text+='\nZIP uchun /fayllar ni bosing.'
+    if src or code:text+='\n/kod · /fayllar · /versiyalar'+('' if full else ' · /ulash')
+    return text+'\nDavom etish uchun yozing. /tarix · /yangi',[]
 
 async def manage(m):
     u=m['from']['id']; t=m.get('text','').strip()
@@ -249,39 +394,16 @@ async def manage(m):
     aliases={'Bot yaratish':0,'Botni serverga chiqarish':1,'Botlarim':2,'Saytga kirish':3,
              '/ideas':0,'/deploy':1,'/bots':2,'/panel':3,'/search':4,'/help':5}
     if t in aliases: t=menu[aliases[t]]
-    if t in ('/ai',menu[6]) or t.startswith('/ai '):
+    if t=='/app':
         pending.pop(u,None)
-        if not intelligence.KEY:
-            return "🧠 Botni o‘z so‘zlaringiz bilan tasvirlang. AI brauzerda ishlaydi.\n"+site+"/?ai=1",menu
-        step,arg='ai',{'history':[],'src':''}
-        pending[u]=(step,arg,time.time()+1800)
-        if not t.startswith('/ai '):
-            return "G‘oyangizni yozing. Keyin savol berishingiz yoki kodni o‘zgartirishni so‘rashingiz mumkin. Suhbat va kod Groq ga yuboriladi. Token yubormang. /cancel",[]
-        t=t[4:].strip()
-    if step=='ai' and t in ('/ulash','/fayllar','/kod'):
-        if not arg['src']: return 'Avval bot g‘oyasini yozing.',[]
-        if t=='/kod': return arg['src'][:3900],[]
-        if t=='/fayllar':
-            if await send_code(u,arg['src']): return None,[]
-            return 'ZIP yuborilmadi. Qayta urinib ko‘ring.',[]
-        validate(arg['src'])
-        pending[u]=('token',arg['src'],time.time()+300)
-        return "Endi yangi bot tokenini yuboring. /cancel",[]
-    if step=='ai' and t and not t.startswith('/') and t not in menu:
-        if not allow(('ai',u),6,300) or not allow('cloud',20,3600): fail("Bepul AI limiti tugadi.")
-        res=await intelligence.chat(client,t,arg['history'],arg['src'])
-        arg['history']=(arg['history']+[dict(role='user',content=t),dict(role='assistant',content=res['answer'])])[-8:]
-        pending[u]=('ai',arg,time.time()+1800)
-        if res['code']:
-            try: validate(res['code'])
-            except ValueError as e: return "Yangi kod sinovdan o‘tmadi. "+str(e)+" Avvalgi kod saqlandi.",[]
-            arg['src']=res['code']
-            await send_code(u,arg['src'])
-        return res['answer']+("\n\n/kod · /fayllar · /ulash" if arg['src'] else "")+"\nDavom etish uchun yozing. /cancel",[]
+        return 'BotMakon Mini App orqali suhbatlar, kod va shablonlarni oching.',menu
+    result=await ai_message(u,t,step,arg)
+    if result is not None:return result
     if t=='/python':
         return "Tayyor .py yuklash — /deploy\n\nBUTTONS = ['Sanash']\ndef reply(text, state):\n    state['n'] = state.get('n', 0) + 1\n    return str(state['n'])\n\nOddiy TeleBot va aiogram matn handlerlari ham moslashtiriladi. Import va tashqi ulanish yopiq.",menu
     if t=='🏠 Bosh menyu' or t.startswith('/start '): t='/start'
     if t=='/id': return f"Sizning Telegram ID raqamingiz — {u}",menu
+    if t=='/find':t=menu[4]
     if t.startswith('/find ') or (step=='search' and t and not t.startswith('/') and t not in menu):
         pending.pop(u,None)
         rows=search(t[6:] if t.startswith('/find ') else t)
@@ -292,13 +414,13 @@ async def manage(m):
     choice=re.fullmatch(r'/(bot|yarat|kod)_([0-9]{1,3})',t)
     if choice:
         op,num=choice.groups()
-        if not 1<=int(num)<=len(ideas): return "1 dan 100 gacha tanlang.",menu
+        if not 1<=int(num)<=len(ideas): return "1 dan 10 gacha tanlang.",menu
         idea=ideas[int(num)-1]
         src=source(idea)
         pending.pop(u,None)
         if op=='bot':
-            return (f"✦ {idea['name']}\n\n"+'\n\n'.join(f"{k}\n{v}" for k,v in idea['buttons'])+
-                    f"\n\n/yarat_{num} — botni ulash\n/kod_{num} — to‘liq Python ZIP\n{site}/?idea={num} — tahrirlash",menu)
+            return (f"✦ {idea['name']}\n{idea['intro']}\n\n"+'\n'.join(k for k,v in idea['buttons'])+
+                    f"\n\n/ai_{num} — AI bilan tahrirlash\n/yarat_{num} — botni ulash\n/kod_{num} — to‘liq Python ZIP\n{site}/?idea={num} — tahrirlash",menu)
         if op=='kod':
             if await send_code(u,src): return None,[]
             return f"Faylni saytdan oling — {site}/?idea={num}",menu
@@ -328,7 +450,7 @@ async def manage(m):
             pending[u]=('search',None,time.time()+180)
             return "Qaysi botni istaysiz? Masalan, anime, restoran yoki ta’lim.",['🏠 Bosh menyu']
         if t==menu[5]:
-            return ("/ideas — 100 shablon\n/find kino — izlash\n/kod_1 — to‘liq ZIP\n/deploy — reply.py yuklash\n/bots — botlar va statistika\n/panel — saytda kirish\n/id — Telegram ID\n/cancel — bekor qilish\n\nKatalog uchun o‘z botingizga /add Nomi | Tavsif yuboring. Video izohiga /add Nomi yozing. Faqat ulashish huquqiga ega materiallardan foydalaning.",menu)
+            return ("/ideas — 10 shablon\n/find kino — izlash\n/kod_1 — to‘liq ZIP\n/deploy — reply.py yuklash\n/bots — botlar va statistika\n/panel — saytda kirish\n/id — Telegram ID\n/cancel — bekor qilish\n\nKatalog uchun o‘z botingizga /add Nomi | Tavsif yuboring. Video izohiga /add Nomi yozing. Faqat ulashish huquqiga ega materiallardan foydalaning.",menu)
         if t==menu[1]:
             pending[u]=('token',None,time.time()+300)
             return "O‘zingizga tegishli yangi bot tokenini yuboring. Platforma botni boshqaradi. /cancel",[]
@@ -339,9 +461,9 @@ async def manage(m):
             code=secrets.token_urlsafe(18)
             codes[code]=(u,time.time()+180)
             return f"{site}\nBir martalik kirish kodi (3 daqiqa)\n{code}",menu
-        return "👋 BotMakonga xush kelibsiz!\n\n🧠 /ai — g‘oyadan bot yaratish\n/python — tayyor Python fayli\n/admin — o‘z botingizda boshqaruv\n\n/ideas — shablonlar\n/panel — saytga kirish\n/help — qo‘llanma",menu
-    if t in ('Anime','Kino','Do‘kon','FAQ'):
-        pending[u]=('token',template(t),time.time()+300)
+        return "👋 BotMakonga xush kelibsiz!\n\n📱 /app — Mini App\n💬 /tarix — suhbatlarim\n🧠 /ai — g‘oyadan bot yaratish\n/python — tayyor Python fayli\n/admin — o‘z botingizda boshqaruv\n\n/ideas — shablonlar\n/panel — saytga kirish\n/help — qo‘llanma",menu
+    if t in ('Anime','Kino','Do‘kon','FAQ') and step not in ('token','file'):
+        pending[u]=('token',next((source(i) for i in ideas if i['name']==t),template(t)),time.time()+300)
         return "Yangi botingiz tokenini yuboring. Platforma uni boshqaradi. Bekor qilish /cancel",[]
     if re.fullmatch(r'/(update|toggle)_\d{1,16}',t):
         b=int(t.split('_')[1])
@@ -430,9 +552,13 @@ async def install():
             username=me['username']
             print("Telegram webhook ready",flush=True)
             try:
-                commands=[('start','Bosh menyu'),('ai','AI bilan yaratish'),('python','Python fayl va misol'),('ideas','100 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
+                commands=[('start','Bosh menyu'),('app','Mini App'),('tarix','AI suhbatlar'),('mustaqil','Mustaqil Python loyiha'),('ai','AI bilan yaratish'),('python','Python fayl va misol'),('ideas','10 ta shablon'),('search','Shablon izlash'),('bots','Botlarim'),('panel','Saytga kirish'),('deploy','Serverga chiqarish'),('id','Telegram ID'),('help','Yordam'),('cancel','Bekor qilish')]
                 await api(master,'setMyCommands',commands=[dict(command=k,description=v) for k,v in commands])
             except Exception: print("Menu update failed",flush=True)
+            try:
+                await api(master,'setChatMenuButton',menu_button={'type':'web_app','text':'BotMakon','web_app':{'url':site+'/mini?ai=1'}})
+                print("Mini App menu ready",flush=True)
+            except Exception: print('Mini App menu unavailable',flush=True)
             await ai_smoke()
             return
         except Exception:
@@ -460,6 +586,9 @@ async def headers(request,call_next):
     response.headers.update({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
         'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY',
         'Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; object-src 'none'; form-action 'self'"})
+    if request.url.path=='/mini':
+        del response.headers['X-Frame-Options']
+        response.headers['Content-Security-Policy']="default-src 'self'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; base-uri 'none'; object-src 'none'; form-action 'self'"
     if request.url.path=='/assets/infer.js':
         response.headers['Content-Security-Policy']=("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; "
             "connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob:; worker-src 'self' blob:")
@@ -470,13 +599,46 @@ async def health():
     try: q("SELECT 1").fetchone()
     except Exception: raise HTTPException(503)
     return {'ok':True,'storage':'postgres' if dsn else 'sqlite',
-            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.2'}
+            'telegram':'ready' if username else ('pending' if master else 'missing_token'),'version':'2.3'}
 
 app.mount("/assets",StaticFiles(directory="assets"),name="assets")
 
 @app.get('/')
 async def home():
     return HTMLResponse(Path('index.html').read_text(encoding='utf8'))
+
+@app.get('/mini')
+async def mini():
+    html=Path('index.html').read_text(encoding='utf8')
+    return HTMLResponse(html.replace('<script defer src="/assets/icons.js', '<script src="https://telegram.org/js/telegram-web-app.js?65"></script><script defer src="/assets/icons.js'))
+
+def mini_identity(raw):
+    from urllib.parse import parse_qsl
+    try:
+        if not master or not isinstance(raw,str) or not raw or len(raw)>8192:raise ValueError
+        pairs=parse_qsl(raw,strict_parsing=True,keep_blank_values=True,max_num_fields=32)
+        params=dict(pairs)
+        if len(pairs)!=len(params):raise ValueError
+        signature=params.pop('hash')
+        key=hmac.digest(b'WebAppData',master.encode(),'sha256')
+        body='\n'.join(k+'='+params[k] for k in sorted(params))
+        if not hmac.compare_digest(hmac.new(key,body.encode(),'sha256').hexdigest(),signature):raise ValueError
+        if not -30<=time.time()-int(params['auth_date'])<=600:raise ValueError
+        uid=json.loads(params['user'])['id']
+        if type(uid)!=int or not 0<uid<2**53:raise ValueError
+        return uid
+    except (KeyError,TypeError,ValueError,OverflowError):
+        raise HTTPException(401,'Mini App’ni Telegram menyusidan qayta oching.') from None
+
+@app.post('/mini/session')
+async def mini_session(r:Request):
+    if not site or r.headers.get('origin')!=site or r.headers.get('content-type')!='application/json':raise HTTPException(403)
+    cleanup()
+    u=mini_identity((await payload(r,12000)).get('initData'))
+    if not allow(('mini',u),30,60):raise HTTPException(429)
+    sid=secrets.token_urlsafe(32)
+    sessions[sid]=(u,time.time()+3600)
+    return dict(session=sid)
 
 @app.get('/studio')
 async def studio():
@@ -567,6 +729,20 @@ async def child(b,tok,m):
         return 'Video katalogga qo‘shildi.'
     src=q('SELECT src FROM versions WHERE bot=? ORDER BY v DESC LIMIT 1',(b,)).fetchone()[0]
     labels=keys(src)
+    if text in ('/tasdiq','/bekor') and is_program(src):
+        row=q('SELECT value FROM conversations WHERE bot=? AND person=?',(b,u)).fetchone()
+        if not row:return 'Tasdiqlanadigan so‘rov yo‘q.'
+        state=json.loads(row[0])
+        note,receipt=controls.confirm_request(state,text)
+        if receipt and not allow(('mail',b,u),3,300):return '5 daqiqadan keyin qayta urinib ko‘ring.'
+        after=json.dumps(state)
+        if not q('UPDATE conversations SET value=? WHERE bot=? AND person=? AND value=?',(after,b,u,row[0])).rowcount:return 'So‘rov o‘zgardi. Tekshirib ko‘ring.'
+        if receipt:
+            try:await api(tok,'sendMessage',chat_id=owner,text=f'📩 So‘rov · ID {u}\n'+receipt,link_preview_options={'is_disabled':True})
+            except ValueError:
+                q('UPDATE conversations SET value=? WHERE bot=? AND person=? AND value=?',(row[0],b,u,after))
+                return 'Yetkazilmadi. /tasdiq bilan qayta urinib ko‘ring.'
+        return note
     prev,until=dialog_steps.pop((b,u),('',0))
     text,prompt,mode=controls.action(text,labels,prev if until>time.time() else '')
     if mode:
@@ -577,12 +753,15 @@ async def child(b,tok,m):
         additions=dict(legacy.get(tuple(k for k in check(src) if k not in (None,'/start','/yordam')),[]))
         if text in additions:return additions[text]
     if text in ('/katalog','/random') and not q('SELECT 1 FROM entries WHERE bot=? AND person=0 LIMIT 1',(b,)).fetchone():
+        if '🎥 Film izlash' in labels:return answer(b,u,'🎦 Filmlar' if text=='/katalog' else '🍿 Bugungi film')
+        if text=='/katalog' and labels and labels[0] in ('🛍 Mahsulotlar','🍽 Taomlar'):return answer(b,u,labels[0])
         if text=='/random' and '🎞 Film topish' in labels:
             return secrets.choice(legacy[('🎞 Film topish','🍿 Kechki tanlov')])[1]
         return controls.empty_hint(labels)
     if text.startswith('/find '):
         key=text[6:].strip().casefold()
         hits=[k for k, in q('SELECT key FROM entries WHERE bot=? AND person=0 ORDER BY key',(b,)) if key in k]
+        if not hits and '🎥 Film izlash' in labels:return answer(b,u,key)
         if not hits: return 'Topilmadi. /find bilan yana qidiring yoki /xabar orqali so‘rang.'
         if len(hits)>1 and key not in hits: return 'Kerakli nomni yozing:\n'+'\n'.join(hits)[:3000]
         text=key if key in hits else hits[0]
@@ -631,6 +810,8 @@ async def webhook(b:int,r:Request):
         msg,buttons='So‘rov bajarilmadi. Qayta urinib ko‘ring.',[] if b else menu
     if msg:
         markup={'keyboard':[buttons[i:i+2] for i in range(0,len(buttons),2)],'resize_keyboard':True} if buttons else {'remove_keyboard':True}
+        if not b and m.get('text')=='/app':
+            markup={'inline_keyboard':[[dict(text='BotMakonni ochish',web_app={'url':site+'/mini?ai=1'})]]}
         try:
             await api(tok,'sendMessage',chat_id=u,text=msg,reply_markup=markup,link_preview_options={'is_disabled':True})
             status.pop(b,None)
@@ -713,7 +894,7 @@ def studio_threads(u,d):
 async def endpoint(r:Request):
     if not master or not site or r.headers.get('origin')!=site or r.headers.get('content-type')!='application/json': raise HTTPException(403)
     cleanup()
-    sid=r.cookies.get('__Host-bm')
+    sid=r.headers.get('x-mini-session') or r.cookies.get('__Host-bm')
     u,end=sessions.get(sid,(None,0))
     d=await payload(r,7000000 if u else 2000)
     op=d.get('op')
@@ -746,8 +927,7 @@ async def endpoint(r:Request):
                 b,ident=await identify(d['token'])
                 await deploy(u,b,src,ident)
         elif op=='chat':
-            if not allow(('ai',u),6,300) or not allow('cloud',20,3600): fail('AI limiti tugadi. Biroz kuting.')
-            return await intelligence.chat(client,d['prompt'],d.get('history',[]),d.get('src',''),d.get('full') is True)
+            return await agent_turn(u,d['prompt'],d.get('history',[]),d.get('src',''),d.get('full') is True)
         elif op=='generate':
             if not allow(('ai',u),3,300) or not allow('cloud',20,3600): fail('AI limiti tugadi.')
             return {'src':await intelligence.generate(client,d['prompt'],d.get('full') is True)}

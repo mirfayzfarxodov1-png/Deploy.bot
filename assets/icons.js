@@ -27,7 +27,7 @@ const themes=[
  ['#fff0d8','#ffd497','#ffb646','#e66026','#b54d12'],
  ['#f2e4ff','#dfbaff','#bd87f8','#8d37ce','#7837a9']
 ]
-function themeOf(i){return i===1?0:i<11?1:i<21?2:i<31?3:i<41?4:5}
+function themeOf(i){return [0,1,2,4,5,3,2,5,3,0][i-1]??0}
 let artId=0
 function art(index){
  const n=++artId,[,,c,d]=themes[index]

@@ -77,7 +77,7 @@ def process(msg):
         run('DELETE FROM sessions WHERE id=?',(user,))
         return 'Suhbat tozalandi. /start'
     mode,until=STEPS.pop(user,('',0))
-    t,prompt,wait=controls.action(t,RULES,mode if until>time.time() else '')
+    t,prompt,wait=controls.action(t,EXTRA_BUTTONS or RULES,mode if until>time.time() else '')
     if wait:
         STEPS[user]=(wait,time.time()+180)
         return prompt
@@ -102,9 +102,21 @@ def process(msg):
         return "Ro‘yxat yangilandi."
     if t=="/list":
         return "\n".join(r[0] for r in run("SELECT val FROM items WHERE person=? ORDER BY name LIMIT 50",(user,)))[:3800] or "Hozircha bo‘sh."
+    if PROGRAM and t in ('/tasdiq','/bekor'):
+        row=run("SELECT value FROM sessions WHERE id=?",(user,)).fetchone()
+        state=json.loads(row[0]) if row else {}
+        message,receipt=controls.confirm_request(state,t)
+        if receipt:call("sendMessage",chat_id=OWNER,text=f"So‘rov · ID {user}\n"+receipt)
+        run("INSERT OR REPLACE INTO sessions VALUES(?,?)",(user,json.dumps(state)))
+        return message
     if t=="/katalog" or t.startswith("/find "):
         term=t[6:].casefold() if t.startswith("/find ") else ""
-        return "\n".join(r[0] for r in run("SELECT name FROM items WHERE person=0 ORDER BY name") if term in r[0])[:3800] or "Topilmadi."
+        matches="\n".join(r[0] for r in run("SELECT name FROM items WHERE person=0 ORDER BY name") if term in r[0])[:3800]
+        if matches:return matches
+        if '🎥 Film izlash' in EXTRA_BUTTONS:
+            if not term:t='🎦 Filmlar'
+        elif not term and EXTRA_BUTTONS and EXTRA_BUTTONS[0] in ('🛍 Mahsulotlar','🍽 Taomlar'):t=EXTRA_BUTTONS[0]
+        else:return "Topilmadi."
     if t=="/xabar":
         return "Bot egasiga yuborish uchun /xabar matn yozing. Ismingiz o‘rniga Telegram ID ko‘rinadi."
     if t.startswith("/xabar "):
@@ -112,6 +124,7 @@ def process(msg):
         return "Bot egasiga yuborildi."
     if t=="/random":
         row=run("SELECT name FROM items WHERE person=0 ORDER BY random() LIMIT 1").fetchone()
+        if not row and '🎥 Film izlash' in EXTRA_BUTTONS:row=('🍿 Bugungi film',)
         if not row:
             if '🎞 Film topish' in RULES:
                 import secrets

@@ -47,8 +47,10 @@ function tab(mode){
  for(let b of all('[data-pane]'))b.classList.toggle('active',b.dataset.pane===mode)
 }
 for(let b of all('[data-pane]'))b.onclick=()=>run(async()=>{if(raw&&rawDirty)await applyCode();tab(b.dataset.pane)})
+let miniSession=''
+const mini=location.pathname==='/mini'
 async function post(url,data,blob=false){
- let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ let r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',...(miniSession&&url==='/api'?{'X-Mini-Session':miniSession}:{})},credentials:mini?'omit':'same-origin',body:JSON.stringify(data)})
  if(r.status===401){signed=false;bots=[];drawAuth();throw Error('Kirish kodi xato yoki seans tugagan. /panel dan yangi kod oling.')}
  if(!r.ok){let j=await r.json().catch(()=>({}));throw Object.assign(Error(j.detail||'Amal bajarilmadi. Qayta urinib ko‘ring.'),{status:r.status})}
  return blob?r.blob():r.json()
@@ -61,12 +63,12 @@ function tile(i,detail=false){
  let n=themeOf(i.id),a=btn('',()=>select(i),'tile')
  a.style.setProperty('--pale',themes[n][0]);a.style.setProperty('--end',themes[n][1])
  a.innerHTML=art(n)
- if(detail)a.append(el('small',i.group))
+ if(detail){a.append(el('small',i.group));a.title=i.intro;a.setAttribute('aria-label',i.name+' · '+i.intro)}
  else if(i.id===choice.id){a.classList.add('chosen');let tick=el('span',null,'tick');tick.innerHTML=icon('check');a.append(tick)}
  a.append(el('strong',i.name));return a
 }
 function topTiles(){
- let ids=[1,2,11,21,31]
+ let ids=[1,2,3,4,5]
  if(!ids.includes(choice.id))ids[0]=choice.id
  $('top').replaceChildren(...ids.map(k=>tile(ideas[k-1])))
 }
@@ -79,13 +81,17 @@ function gallery(){
 }
 $('group').onchange=$('search').oninput=gallery
 function confirmEdit(){return !(dirty||rawDirty)||confirm('Saqlanmagan o‘zgarishlarni almashtirasizmi?')}
-function select(i,force=false){
+function select(i,force=false,visual=false){
  if(!force&&!confirmEdit())return
  project=null;localDraft=null;choice=i
+ if(!visual&&i.src){
+  loadEditor({src:i.src,program:true,buttons:[...i.buttons.map(x=>x[0]),...Object.keys(shortcuts)],msg:i.name+' · '+i.intro,state:{}})
+  return
+ }
  $('greet').value=i.name+' botiga xush kelibsiz! 👋\nQuyidagi menyudan tanlang.'
  $('help').value='/katalog • /find so‘z • /random\n/save matn • /list • /forget matn\n/xabar matn — bot egasiga xabar.'
  $('fallback').value='Menyudan tanlang yoki /find orqali qidiring.'
- steps=i.buttons.map(p=>p.slice())
+ steps=i.buttons.filter(p=>p[1]).map(p=>p.slice())
  loadEditor()
 }
 function loadEditor(data=null){
@@ -95,11 +101,11 @@ function loadEditor(data=null){
  if(program){$('src').value=data.src;steps=[]}
  dirty=false;rawDirty=false;rawMode(Boolean(program));tab('edit');page('home')
  $('launch').querySelector('span').textContent=project?'Yangilash':'Ishga tushirish'
- $('botName').textContent=project?.name||(program?'Python bot':choice.name+' bot')
+ $('botName').textContent=project?.name||(program&&program.src!==choice.src?'Python bot':choice.name+' bot')
  $('avatar').style.background=themes[themeOf(choice.id)][0];$('avatar').innerHTML=art(themeOf(choice.id))
  testItems.clear();notes=[];topTiles();drawSteps();restart()
 }
-bind('new',()=>{sidebar(false);if(confirmEdit())select(ideas[0],true)})
+bind('new',()=>{sidebar(false);if(confirmEdit())select(ideas[0],true,true)})
 function rawMode(v){
  raw=v;$('form').hidden=v;$('codeBox').hidden=!v
  $('visual').classList.toggle('active',!v);$('raw').classList.toggle('active',v)
@@ -130,7 +136,7 @@ function fromPairs(pairs){
 async function applyCode(){
  const data=await build();program=data.program?data:null;guestVersion++;$('programNote').hidden=!program
  if(!program)fromPairs(data.pairs);else steps=[]
- $('botName').textContent=project?.name||(program?'Python bot':choice.name+' bot')
+ $('botName').textContent=project?.name||(program&&program.src!==choice.src?'Python bot':choice.name+' bot')
  $('src').value=data.src;rawDirty=false;dirty=true;drawSteps();restart()
 }
 bind('raw',()=>{if(!raw){$('src').value=src();rawMode(true)}})
@@ -183,7 +189,7 @@ async function talk(t){
  t=shortcuts[t]||t
  if(t==='🎞 Film topish')t='/find'
  if(t==='🍿 Kechki tanlov')t='/random'
- if(nextAction&&!t.startsWith('/')&&!steps.some(p=>p[0]===t))t=nextAction+' '+t
+ if(nextAction&&!t.startsWith('/')&&!program?.buttons.includes(t)&&!steps.some(p=>p[0]===t))t=nextAction+' '+t
  nextAction=''
  if(['/save','/find','/forget'].includes(t)){nextAction=t;bubble(t==='/find'?'Qidiriladigan nomni yozing.':'Matn yuboring.');return}
  if(t==='/random'&&!testItems.size){
@@ -199,11 +205,17 @@ async function talk(t){
  if(cmd==='/del'){testItems.delete(k);a='Katalog yangilandi.'}
  if(cmd==='/save'&&arg){notes=[...new Set([...notes,arg])];a='Saqlandi.'}
  if(cmd==='/forget'){notes=notes.filter(v=>v!==arg);a='Ro‘yxat yangilandi.'}
+ if(cmd==='/tasdiq'||cmd==='/bekor'){sessionState.receipt='';bubble(cmd==='/tasdiq'?'Sinov rejimida so‘rov yuborilmaydi.':'So‘rov bekor qilindi.');return}
  if(cmd==='/xabar')a='Sinov rejimida xabar egasiga yuborilmaydi.'
  if(cmd==='/list')a=notes.join('\n')||'Hozircha bo‘sh.'
  if(['/katalog','/find'].includes(cmd))a=[...testItems.keys()].filter(x=>x.includes(k)).join('\n')||'Katalog bo‘sh. /add Nomi | Tavsif bilan yozuv kiriting.'
  if(cmd==='/random')a=[...testItems.values()][Math.floor(Math.random()*testItems.size)]||'Katalog hozircha bo‘sh.'
- if(program&&!['/add','/save','/forget','/del','/list','/katalog','/random','/find','/xabar'].includes(cmd)&&!testItems.has(t.toLowerCase())){
+ if(program&&!testItems.size){
+  if(program.buttons.includes('🎥 Film izlash')&&cmd==='/random')t='🍿 Bugungi film'
+  if(program.buttons.includes('🎥 Film izlash')&&cmd==='/katalog')t='🎦 Filmlar'
+  if(cmd==='/katalog'&&['🍽 Taomlar','🛍 Mahsulotlar'].includes(program.buttons[0]))t=program.buttons[0]
+ }
+ if(program&&(t!==[cmd,...rest].join(' ')||(cmd==='/find'&&program.buttons.includes('🎥 Film izlash')&&![...testItems.keys()].some(x=>x.includes(k)))||!['/add','/save','/forget','/del','/list','/katalog','/random','/find','/xabar'].includes(cmd))&&!testItems.has(t.toLowerCase())){
   if(t==='/reset'){sessionState={};bubble('Suhbat tozalandi.');return}
   const ver=guestVersion;computing=true
   try{
@@ -215,7 +227,7 @@ async function talk(t){
  bubble(a)
 }
 function restart(){
- $('feed').replaceChildren();guestVersion++
+ nextAction='';$('feed').replaceChildren();guestVersion++
  if(program){
   sessionState=program.state||{}
   bubble('/start',true);bubble(program.msg)
@@ -245,7 +257,7 @@ function promptBuilder(){
   }
   if(!found&&!pairs.length)throw Error('Shablon nomi topilmadi. Masalan, Anime deb yozing yoki “Tugma = Javob” qatorlarini qo‘shing.')
   if(!confirmEdit())return
-  closeModal();select(found||ideas[49],true)
+  closeModal();select(found||ideas[0],true,!!pairs.length||!!greeting)
   if(greeting)$('greet').value=greeting.slice(0,1800)
   else if(!found)$('greet').value='Xush kelibsiz! 👋'
   if(pairs.length)steps=pairs
@@ -287,7 +299,7 @@ function drawDrafts(){
  for(let x of list){
   let a=el('article',null,'pad'),t=el('div',null,'tools')
   t.append(btn('Ochish',async()=>{if(!confirmEdit())return
-   project=null;choice=ideas[x.idea-1];localDraft=x.id
+   project=null;choice=ideas[x.idea-1]||ideas[0];localDraft=x.id
    try{openData(await build(x.code))}catch{select(choice,true);$('src').value=x.code;rawMode(true);rawDirty=true;localDraft=x.id}
   },'primary','edit'),btn('Yuklab olish',()=>file('reply.py',x.code),'border','download'),btn('O‘chirish',()=>{if(confirm('Qoralama o‘chirilsinmi?')){write('drafts',list.filter(d=>d.id!==x.id));drawDrafts()}}))
   a.append(el('h2',x.title),el('p',new Date(x.at).toLocaleString()),t);$('drafts').append(a)
@@ -295,7 +307,7 @@ function drawDrafts(){
 }
 function drawAuth(){
  $('auth').innerHTML=icon(signed?'exit':'plane')
- $('auth').append(el('span',signed?'Chiqish':'Kirish'))
+ $('auth').append(el('span',mini?'Yopish':signed?'Chiqish':'Kirish'))
 }
 async function loadBots(){
  bots=await api('list');signed=true;drawAuth();drawBots()
@@ -313,12 +325,14 @@ function login(next){
  modal('Telegram orqali kirish',el('p','Bosh botda /panel ni bosing. Uch daqiqalik kirish kodini shu yerga yozing. Bot tokenini kiritmang.'),link('@'+user+' ↗','https://t.me/'+user),...formField('Bir martalik kod',code),go)
 }
 bind('auth',async()=>{
+ if(mini){if(await flushChat())window.Telegram?.WebApp?.close();return}
  if(!signed)return login()
  if(!confirm('Hisobdan chiqasizmi? Saqlanmagan tahrirlar yo‘qoladi.'))return
  if(waiting||!await flushChat())return
  await api('logout');location.reload()
 })
 async function launch(){
+ if(!signed&&mini)throw Error('Telegramda /app orqali Mini App’ni qayta oching.')
  if(!signed)return login(launch)
  let clean=(await build()).src
  const id=project?.id||0
@@ -372,7 +386,7 @@ function drawBots(){
 async function openBot(x,code=x.src){
  if(!confirmEdit())return
  const data=await build(code)
- choice=ideas.find(i=>data.pairs?.[0]?.[1]?.startsWith(i.name+' botiga'))||ideas[49]
+ choice=ideas.find(i=>data.pairs?.[0]?.[1]?.startsWith(i.name+' botiga'))||ideas[0]
  project=x;localDraft=null;closeModal();openData(data);dirty=code!==x.src
 }
 async function historyPanel(x){
@@ -417,6 +431,7 @@ bind('guide',()=>{
  parts[0].open=true;modal('Qo‘llanma',...parts)
 })
 async function init(){
+ const startAI=mini||new URLSearchParams(location.search).has('ai')
  const r=await fetch('/studio')
  if(!r.ok)throw Error('Sahifani yangilang.')
  const data=await r.json();ideas=data.ideas;user=data.username;cloud=data.cloud;setupLab()
@@ -424,10 +439,24 @@ async function init(){
  for(let group of new Set(ideas.map(i=>i.group)))$('group').append(new Option(group,group))
  const id=Number(new URLSearchParams(location.search).get('idea'))
  select(ideas[id-1]||ideas[0],true)
- if(new URLSearchParams(location.search).has('ai')){page('lab');$('ask').focus()}
+ if(startAI){page('lab');$('ask').focus()}
  lock(true)
- if(user)try{await loadBots()}catch{drawAuth()}
- else setTimeout(async()=>{try{const r=await fetch('/studio');user=(await r.json()).username}catch{}},4000)
+ if(mini){
+  for(const brand of all('a.brand'))brand.onclick=e=>{e.preventDefault();page('home')}
+  drawAuth()
+  const web=window.Telegram?.WebApp
+  if(web){
+   web.ready();web.expand();theme(web.colorScheme==='dark')
+   web.onEvent('themeChanged',()=>theme(web.colorScheme==='dark'))
+   web.BackButton.onClick(()=>{if($('sidebar').classList.contains('open'))sidebar(false);else if(opened!=='lab')page('lab');else web.close()})
+   web.BackButton.show()
+  }
+  if(web?.initData){
+   try{miniSession=(await post('/mini/session',{initData:web.initData})).session;await loadBots()}
+   catch{toast('Mini App’ni Telegram menyusidan qayta oching.')}
+  }
+ }else try{await loadBots()}catch{drawAuth()}
+ if(!user)setTimeout(async()=>{try{const r=await fetch('/studio');user=(await r.json()).username}catch{}},4000)
  await loadHistory()
  if(opened==='lab')$('ask').focus()
 }
@@ -475,7 +504,7 @@ function resetLab(){
 
 function lock(on){
  waiting=on
- for(let id of ['sendAI','fresh','engine','revision','ask','createAI','newChat','reloadChats','auth'])$(id).disabled=on
+ for(let id of ['sendAI','fresh','engine','revision','ask','createAI','newChat','reloadChats','auth','importThread','exportThread','editAI'])$(id).disabled=on
  $('purpose').disabled=on||versions.length>0
  for(let id of ['saveAI','copyAI','openAI','zipAI'])$(id).disabled=on||!projectNow()||(id==='zipAI'&&!!projectNow()?.error)
 }
@@ -516,6 +545,7 @@ async function askAI(){
  const task=$('ask').value.trim(),server=$('engine').value==='cloud'
  if(waiting||!task)return
  if(sensitive(task))throw Error('Token yoki kalit yubormang.')
+ if(mini&&server&&!signed)throw Error('Telegramda /app orqali Mini App’ni qayta oching.')
  if(server&&!signed)return login(askAI)
  if(!tid)throw Error('Avval suhbatni oching.')
  const full=$('purpose').value==='full',prior=projectNow(),history=chat.slice(-8),src=prior?.src||''
@@ -555,12 +585,25 @@ bind('createAI',async()=>{
  page('lab');$('ask').focus()
  if(text&&$('engine').value==='cloud')return askAI()
 })
+bind('editAI',async()=>{
+ if(waiting||!owner)return
+ const code=src()
+ if(sensitive(code)||code.length>18000)throw Error('Tokenni olib tashlang. AI tahriri uchun 18 000 belgigacha kod tanlang.')
+ const files=await post('/project',{src:code,full:false})
+ await switchChat('')
+ if(dirtyChat||waiting)return
+ const title=project?.name||(program?.src===choice.src?choice.name:'Python')
+ message('user',title+' botini tahrirlash')
+ message('assistant','Loyiha v1 sifatida ochildi. Qaysi funksiyani qo‘shamiz yoki o‘zgartiramiz?')
+ versions.push({src:code,path:'reply.py',files,error:'',full:false,history:chat.slice(),diff:code.split('\n').length+' qator · '+Object.keys(files).length+' ta fayl'})
+ versionIndex=0;$('revision').append(new Option('v1',0));drawFiles();lock(false);changedChat(true);$('ask').focus()
+})
 bind('sendAI',askAI)
 $('ask').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&innerWidth>740){e.preventDefault();run(askAI)}}
 bind('saveAI',()=>file(currentPath,$('sourceAI').value))
 bind('copyAI',async()=>{await navigator.clipboard.writeText($('sourceAI').value);toast('Kod nusxalandi.')})
 bind('zipAI',async()=>{let {src,full}=projectNow();file('BotMakon-v'+(versionIndex+1)+'.zip',await post('/project',{src,full,zip:true},true))})
-bind('openAI',async()=>{let data=await build(projectNow().src);if(!confirmEdit())return;choice=ideas[49];project=null;localDraft=null;openData(data);dirty=true})
+bind('openAI',async()=>{let data=await build(projectNow().src);if(!confirmEdit())return;choice=ideas[0];project=null;localDraft=null;openData(data);dirty=true})
 // One active editor. Writes are serialized; never replace a newer remote revision.
 let owner='',recent=[],tid='',rev=0,dirtyChat=false,saving=null,saveTimer,change=0
 const pendingKey=()=> 'bm:pending:'+owner
@@ -582,7 +625,7 @@ function renderChats(){
   const b=btn('',()=>switchChat(item.key),'')
   b.title=item.title
   b.setAttribute('aria-current',String(item.key===tid))
-  const day=new Date(item.at).toLocaleDateString('uz-UZ',{day:'numeric',month:'short'})
+  const date=new Date(item.at),day=date.getDate()+' '+['yan','fev','mar','apr','may','iyn','iyl','avg','sen','okt','noy','dek'][date.getMonth()]
   b.append(el('span',item.title),el('time',day+' · '+new Date(item.at).toTimeString().slice(0,5)))
   list.append(b)
  }
@@ -721,6 +764,38 @@ $('purpose').onchange=()=>changedChat()
 $('engine').onchange=()=>{hint();changedChat()}
 window.addEventListener('online',()=>{if(dirtyChat)flushChat()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&dirtyChat)flushChat()})
+bind('exportThread',()=>{
+ if(waiting||!owner)return
+ const data=JSON.stringify({format:'botmakon-1',data:snapshot()})
+ if(sensitive(data))throw Error('Maxfiy kalitni olib tashlang.')
+ if(!chat.length&&!versions.length&&!$('ask').value)throw Error('Suhbat hali bo‘sh.')
+ file('BotMakon-'+tid.slice(0,8)+'.json',new Blob([data],{type:'application/json'}))
+})
+bind('importThread',()=>$('chatFile').click())
+$('chatFile').onchange=()=>run(async()=>{
+ const input=$('chatFile'),f=input.files[0]
+ input.value=''
+ if(!f||waiting||!owner)return
+ if(f.size>4100000)throw Error('4 MB gacha suhbat nusxasini tanlang.')
+ let d
+ try{
+  const raw=await f.text(),backup=JSON.parse(raw)
+  if(backup.format!=='botmakon-1'||sensitive(raw))throw Error()
+  d=backup.data
+  const turn=m=>m&&['user','assistant'].includes(m.role)&&typeof m.content==='string'
+  const valid=v=>v&&typeof v.src==='string'&&v.full===(d.purpose==='full')&&
+   v.path===(v.full?'bot.py':'reply.py')&&v.files&&typeof v.files[v.path]==='string'&&
+   Object.entries(v.files).every(([k,text])=>/^[a-zA-Z0-9_.-]{1,80}$/.test(k)&&typeof text==='string')&&
+   Array.isArray(v.history)&&v.history.every(turn)
+  if(!Array.isArray(d.chat)||!d.chat.every(turn)||d.chat.length>5000||typeof d.draft!=='string'||
+     !Array.isArray(d.versions)||!d.versions.every(valid)||!Number.isInteger(d.versionIndex)||
+     (d.versions.length&&!d.versions[d.versionIndex]))throw Error()
+ }catch{throw Error('BotMakon suhbat nusxasi xato yoki maxfiy kalit bor.')}
+ if(!confirm('Yozishmalar va kodni yangi suhbatga tiklaysizmi? Faqat ishonchli faylni oching.'))return
+ if(waiting||!await flushChat())return
+ restoreChat('',{data:d})
+ changedChat(true);page('lab')
+})
 lock(true)
 run(init)
 

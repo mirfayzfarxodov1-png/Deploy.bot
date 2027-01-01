@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BotMakon — Telegram bot ustaxonasi</title>
 <meta name="theme-color" content="#17152c"><meta name="description" content="Telegram bot yaratish, Python loyihasini olish va serverga chiqarish.">
-<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=22">
-<script defer src="/assets/icons.js"></script><script defer src="/assets/app.js?v=22"></script></head>
+<link rel="icon" href="/assets/logo.svg"><link rel="stylesheet" href="/assets/app.css?v=23">
+<script defer src="/assets/icons.js?v=23"></script><script defer src="/assets/app.js?v=23"></script></head>
 <body>
 <div id="shade" hidden></div>
 <aside id="sidebar">
@@ -13,7 +13,7 @@
 <small>ISH MAYDONI</small>
 <nav><button data-page="lab"><i data-i="spark"></i>AI suhbat</button>
 <button data-page="home" class="active"><i data-i="panels"></i>Ustaxona</button>
-<button data-page="gallery"><i data-i="grid"></i>Shablonlar <b>100</b></button>
+<button data-page="gallery"><i data-i="grid"></i>Shablonlar <b>10</b></button>
 <button data-page="mine"><i data-i="bot"></i>Botlarim</button>
 <button data-page="saved"><i data-i="bookmark"></i>Saqlanganlar</button>
 </nav>
@@ -26,7 +26,7 @@
 <button id="guide"><i data-i="book"></i>Qo‘llanma</button></nav>
 <div class="spacer"></div>
 <a class="tg" id="telegram" target="_blank" rel="noopener"><i data-i="plane"></i>Telegram bot<i data-i="external"></i></a>
-<div class="foot">BotMakon <span>v2.1</span></div>
+<div class="foot">BotMakon <span>v2.3</span></div>
 </aside>
 <main>
 <header><button class="icon hamburger" id="hamburger" aria-label="Menyuni ochish"><i data-i="menu"></i></button>
@@ -48,7 +48,7 @@
 <div id="fileTabs"></div><textarea id="sourceAI" aria-label="Loyiha kodi" spellcheck="false" readonly placeholder="AI yaratgan kod shu yerda chiqadi."></textarea>
 <div id="diffAI" class="mini"></div>
 <div class="tools"><button id="openAI" class="primary">Ustaxonada sinash</button><button id="copyAI" class="border">Nusxalash</button><button id="saveAI" class="border">Faylni olish</button></div>
-</article></div><p class="mini">Muhim loyihalaringizni ZIP qilib ham saqlang. Kodni ishga tushirishdan oldin tekshiring.</p></section>
+</article></div><p class="mini"><button id="exportThread" class="link">Suhbat nusxasini olish</button> · <button id="importThread" class="link">Fayldan tiklash</button><input type="file" id="chatFile" accept=".json" hidden><br>Nusxada shaxsiy yozishmalar va kod versiyalari bor. Kodni ulashish uchun ZIP oling.</p></section>
 <section id="home">
 <div class="heading"><div><h1>Bot ustaxonasi</h1><p>AI bilan kod yozing yoki tayyor Python botingizni ulang.</p></div>
 <div class="actions"><button id="download" class="border"><i data-i="download"></i>Kodni olish</button><button class="primary" id="launch"><i data-i="rocket"></i><span>Ishga tushirish</span></button></div></div>
@@ -56,7 +56,7 @@
 <div class="aiIntro"><div class="eyebrow"><i data-i="spark"></i> BOTMAKON AI</div><h2>Qanday bot yaratamiz?</h2>
 <div class="compose"><textarea rows="2" maxlength="1600" id="aiText" aria-label="Bot g‘oyasi" placeholder="Masalan, kitobxonlar uchun kunlik o‘qilgan betlarni saqlaydigan va jami natijani ko‘rsatadigan bot…"></textarea>
 <div class="aiTools"><button id="uploadHero"><i data-i="upload"></i>Python yuklash</button><button class="primary" id="createAI"><i data-i="spark"></i>AI bilan yaratish</button></div></div></div><img alt="" src="/assets/orbit.svg"></section>
-<div class="sectionTitle"><h2>Shablonlar</h2><button class="link" data-page="gallery">Barchasi <span>100</span><i data-i="arrow"></i></button></div>
+<div class="sectionTitle"><h2>Shablonlar</h2><button class="link" data-page="gallery">Barchasi <span>10</span><i data-i="arrow"></i></button></div>
 <div class="tiles" id="top"></div>
 <div id="mobileTabs" class="seg"><button class="active" data-pane="edit">Sozlamalar</button><button data-pane="preview">Suhbat</button></div>
 <div class="workspace" id="workspace">
@@ -74,6 +74,7 @@
 </div>
 <div id="codeBox" hidden><div class="sectionTitle"><b>reply.py</b><button id="copy" class="link"><i data-i="copy"></i>Nusxalash</button></div><div id="programNote" class="mini" hidden>Python rejimi · kod alohida muhitda ishlaydi. Uni “Tekshirish va qo‘llash” bilan sinang.</div><textarea spellcheck="false" aria-label="Python kodi" id="src" rows="18"></textarea>
 <button id="check" class="border"><i data-i="check"></i>Tekshirish va qo‘llash</button><p class="mini">64 KB gacha. reply(text) yoki reply(text, state). Har safar matn qaytaring. /reset suhbat holatini tozalaydi.</p></div>
+<button id="editAI" class="subtle wide"><i data-i="spark"></i>AI bilan tahrirlash</button>
 <div id="errors" role="alert"></div>
 <div class="bottom"><button id="draft" class="border"><i data-i="bookmark"></i>Saqlash</button><button class="subtle" id="fromText"><i data-i="spark"></i>Tezkor menyu</button></div>
 </div>
@@ -86,7 +87,7 @@
 <form id="say"><input id="text" placeholder="Xabar yozing…" autocomplete="off" aria-label="Xabar" maxlength="1800" required><button class="primary icon" aria-label="Yuborish"><i data-i="send"></i></button></form>
 </article></div>
 </section>
-<section hidden id="gallery"><div class="heading"><div><h1>Shablonlar</h1><p>100 ta tayyor bot g‘oyasi. Istalganini o‘z uslubingizga moslang.</p></div><button class="border" id="smart"><i data-i="spark"></i>Tezkor menyu</button></div>
+<section hidden id="gallery"><div class="heading"><div><h1>Shablonlar</h1><p>10 ta tayyor Python loyihasi. Istalganini o‘z uslubingizga moslang.</p></div><button class="border" id="smart"><i data-i="spark"></i>Tezkor menyu</button></div>
 <div class="filters"><input id="search" type="search" placeholder="Shablon qidirish…" aria-label="Shablon qidirish"><select id="group" aria-label="Toifa"><option value="">Barcha toifalar</option></select></div><div id="result" class="mini"></div><div class="tiles" id="all"></div></section>
 <section hidden id="mine"><div class="heading"><div><h1>Botlarim</h1><p>Telegram botlar, versiyalar, katalog va zaxira nusxalar.</p></div><button class="border" id="refresh"><i data-i="restart"></i>Yangilash</button></div><div id="owned"></div></section>
 <section hidden id="saved"><h1>Saqlanganlar</h1><p>Qoralamalar shu brauzerda saqlanadi. Ularni fayl sifatida ham yuklab olishingiz mumkin.</p><div id="drafts"></div></section>

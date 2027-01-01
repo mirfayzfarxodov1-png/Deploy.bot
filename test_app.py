@@ -79,33 +79,116 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue((await c.get('/healthz')).json()['ok'])
     async def test_reject_secrets(self):
         with self.assertRaises(ValueError): a.check(a.template('111111:'+'z'*35))
-    def test_hundred_projects(self):
+    def test_ten_projects(self):
         from zipfile import ZipFile
         from io import BytesIO
-        self.assertEqual(len(a.ideas),100)
-        self.assertEqual(len(set(a.source(i) for i in a.ideas)),100)
-        for idea in a.ideas:
-            src=a.source(idea)
-            rules=a.check(src)
-            self.assertIn(idea['name'], rules['/start'])
-            with ZipFile(BytesIO(a.archive(src))) as z:
-                self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt','controls.py'})
-                self.assertEqual(a.check(z.read('reply.py').decode()),rules)
-                compile(z.read('bot.py'),'bot.py','exec')
+        self.assertEqual(len(a.ideas),10)
+        self.assertEqual(len(set(a.source(i) for i in a.ideas)),10)
+        with a.runtime.workers():
+            for idea in a.ideas:
+                src=a.source(idea)
+                with self.subTest(title=idea['name']):
+                    a.review_project(src,False)
+                    self.assertIn(idea['name'],a.runtime.execute(src,'/start',{})[0])
+                    with ZipFile(BytesIO(a.archive(src))) as z:
+                        self.assertEqual(set(z.namelist()),{'bot.py','reply.py','start.cmd','README.txt','controls.py','requirements.txt','runtime.py'})
+                        self.assertEqual(src,z.read('reply.py').decode())
+                        compile(z.read('bot.py'),'bot.py','exec')
+
+    async def test_ten_flows(self):
+        cases=[([0,'Atlas',2,3,'9',1],'9 qism'),([0,'sherlock',3,5,'4',4],'4/5'),
+               ([0,'1 3','2 1',2,'2',4,'Akmal, Toshkent'],'24000'),
+               ([0,'1 2',4,'Olib ketish 11:15'],'70000'),
+               ([0,'1','28.12','14:30','Akmal @test'],'14:30'),
+               ([0,'a','c','b','a','b','c',1],'6/6'),
+               ([0,'50000 ish',1,'20000 taksi',2],'30000'),
+               ([0,'! Dars',2,'1',4],'1/1'),
+               ([0,'river = daryo',2,'kitob',3],'1 / 1'),
+               ([0,'Otgan kunlar = 400',3,'100'],'25%')]
+        with a.runtime.workers(),patch.object(a,'api',AsyncMock(return_value=True)) as mail:
+            for index,(commands,result) in enumerate(cases):
+                item=a.ideas[index]
+                with self.subTest(title=item['name']):
+                    bot=index+300
+                    a.publish(141+index,bot,a.source(item),('@example','fake'))
+                    async def send(text):
+                        if type(text)==int:text=item['buttons'][text][0]
+                        return await a.child(bot,'fake',dict(text=text,**{'from':dict(id=45)}))
+                    for command in commands:msg=await send(command)
+                    self.assertIn(result,msg)
+                    if index in (2,3,4):
+                        mail.reset_mock()
+                        self.assertIn('yetkazildi',await send('/tasdiq'))
+                        await send('/tasdiq')
+                        mail.assert_awaited_once()
+                        self.assertIn(result,mail.await_args.kwargs['text'])
+                    if index==1:self.assertIn('Sherlock',await send('/find sherlock'))
+
+    async def test_mini_app(self):
+        import httpx,json,time,urllib.parse,hmac,hashlib
+        def signed(date):
+            d=dict(user=json.dumps({'id':47}),auth_date=str(date),query_id='abc')
+            body='\n'.join(k+'='+d[k] for k in sorted(d))
+            d['hash']=hmac.new(hmac.digest(b'WebAppData',b'fake','sha256'),body.encode(),hashlib.sha256).hexdigest()
+            return urllib.parse.urlencode(d)
+        with patch.object(a,'site','https://test'),patch.object(a,'master','fake'):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test',headers={'origin':'https://test'}) as c:
+                mini=await c.get('/mini')
+                self.assertIn('telegram-web-app.js',mini.text)
+                self.assertNotIn('telegram-web-app.js',(await c.get('/')).text)
+                now=int(time.time())
+                for bad in (signed(now-900),signed(now).replace('47','48'),signed(now)+'&user=x'):
+                    self.assertEqual((await c.post('/mini/session',json=dict(initData=bad))).status_code,401)
+                sid=(await c.post('/mini/session',json=dict(initData=signed(now)))).json()['session']
+                result=await c.post('/api',json={'op':'threads'},headers={'x-mini-session':sid})
+                self.assertEqual(result.json()['uid'],'47')
+
+    async def test_template_chat(self):
+        async def send(text):return (await a.manage({'from':{'id':73},'text':text}))[0]
+        self.assertIn('/ai_3',await send('/bot_3'))
+        self.assertIn('v1',await send('/ai_3'))
+        self.assertIn('PRODUCTS',await send('/kod'))
+        self.assertIn('Do‘kon',await send('/tarix'))
+        self.assertIn('Mini App',await send('/app'))
+
+    async def test_telegram_history(self):
+        async def send(t,uid=77):return (await a.manage({'from':{'id':uid},'text':t}))[0]
+        result=dict(answer='Tayyor',code=a.source(a.ideas[1]))
+        with patch.object(a,'client',None,create=True),patch.object(a.intelligence,'KEY','test'),patch.object(a,'send_code',AsyncMock(return_value=True)),patch.object(a.intelligence,'chat',AsyncMock(side_effect=[dict(answer='x',code='def reply(:'),result,dict(answer='ok',code='')])) as gen:
+            self.assertIn('tuzatildi',await send('/ai kino bot'))
+            self.assertEqual(gen.await_count,2)
+            a.pending.clear()
+            listing=await send('/tarix')
+            self.assertIn('kino bot',listing)
+            action=next(s for s in listing.splitlines() if s.startswith('/davom_'))
+            with self.assertRaises(ValueError):await send(action,88)
+            self.assertIn('Tayyor',await send(action))
+            self.assertIn('/v_1',await send('/versiyalar'))
+            self.assertIn('tanlandi',await send('/v_1'))
+            self.assertIn('BUTTONS',await send('/kod'))
+            self.assertIn('ok',await send('Savolim bor'))
+            self.assertEqual(gen.await_args.args[3],result['code'])
+            self.assertEqual(len(gen.await_args.args[2]),2)
+            uid='77'
+            key=a.studio_threads(77,dict(op='threads'))['items'][0]['key']
+            data=a.studio_threads(77,dict(op='thread',uid=uid,key=key))['data']
+            self.assertEqual(len(data['chat']),4)
+            self.assertIn('reply.py',data['versions'][0]['files'])
+
     async def test_ideas(self):
         async def send(t):
             return (await a.manage({'from':{'id':19},'text':t}))[0]
         self.assertIn('Anime',await send('/ideas'))
-        self.assertIn('/bot_100',await send('/sahifa_10'))
-        self.assertIn('/bot_11',await send('/find do‘kon'))
-        self.assertIn('/kod_100',await send('/bot_100'))
-        await send('/yarat_11')
+        self.assertIn('/bot_10',await send('/sahifa_10'))
+        self.assertIn('/bot_3',await send('/find do‘kon'))
+        self.assertIn('/kod_10',await send('/bot_10'))
+        await send('/yarat_3')
         self.assertIn('Do‘kon',a.pending[19][1])
         await send('/cancel')
     async def test_public_build(self):
         import httpx
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=a.app),base_url='https://test') as c:
-            self.assertEqual(len((await c.get('/studio')).json()['ideas']),100)
+            self.assertEqual(len((await c.get('/studio')).json()['ideas']),10)
             self.assertEqual((await c.post('/build',json={'src':'import os','zip':True})).status_code,400)
             r=await c.post('/build',json={'src':a.source(a.ideas[0]),'zip':True})
             self.assertTrue(r.content.startswith(b'PK'))
@@ -220,8 +303,8 @@ class Tests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(headers),2)
     async def test_old_kino(self):
         b=123345
-        idea=dict(a.ideas[1]);idea['buttons']=idea['buttons'][:2]
-        a.publish(7,b,a.source(idea),('@old','test'))
+        src='def reply(text):\n    if text == "/start": return "Kino"\n    if text == "🎞 Film topish": return "Film"\n    if text == "🍿 Kechki tanlov": return "Kino"\n    return "Xato"'
+        a.publish(7,b,src,('@old','test'))
         async def send(t):
             return await a.child(b,'fake',{'from':{'id':8},'text':t})
         self.assertIn('nom',await send('/find'))

@@ -65,3 +65,14 @@ def empty_hint(labels):
     if any('Film topish' in l for l in labels):
         return 'Hali film yuklanmagan. Kino tavsiyalari uchun janr tanlang yoki /xabar orqali film so‘rang.\nAdmin video izohiga /add Film nomi deb yozadi.'
     return 'Katalogga hali yozuv qo‘shilmagan. Bot egasiga /xabar yuboring. Admin uchun /add Nomi | Tavsif.'
+
+def confirm_request(state,text):
+    """Only a direct /tasdiq message can send a previously displayed request."""
+    receipt=state.get('receipt')
+    if not isinstance(receipt,str) or not receipt.strip():return 'Tasdiqlanadigan so‘rov yo‘q.',None
+    state['mode']=''
+    state['receipt']=''
+    if text=='/bekor':return 'So‘rov bekor qilindi.',None
+    state['last']=receipt[:1400]
+    state['cart']={}
+    return 'So‘rov egasiga yetkazildi. Uning javobini kuting.',state['last']

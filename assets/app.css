@@ -227,3 +227,9 @@ aside::-webkit-scrollbar{display:none}
 #syncState{font-size:13px}
 #pastChats{display:none}
 @media(max-width:1050px){#pastChats{display:inline-flex;margin-right:8px}#chatList{max-height:45dvh}#chatList button{min-height:46px}}
+#editAI{margin:10px 0 6px;color:var(--accent);background:var(--tint)}
+#fileTabs button{padding:0 14px;flex:none}
+#fileTabs{scrollbar-width:thin;scrollbar-color:#645598 #232238}
+#sourceAI{tab-size:4}
+#recent{flex:none}
+@media(max-width:740px){#sidebar{padding-bottom:calc(24px + env(safe-area-inset-bottom))}#ask,#filterChats{font-size:16px}#filterChats{height:42px}}
